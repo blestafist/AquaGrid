@@ -10,7 +10,9 @@
   <svg width="0" height="0" class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></symbol>
     <symbol id="i-library" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 3h8m-7 8h6m-6 4h6"/></symbol>
+    <symbol id="i-transfer" viewBox="0 0 24 24"><path d="M7 16V4m0 0-3 3m3-3 3 3M17 8v12m0 0 3-3m-3 3-3-3"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.25a2.5 2.5 0 0 1 4.7 1.15c0 1.4-2.2 1.85-2.2 3.1"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></symbol>
     <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/></symbol>
     <symbol id="i-tank" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="4"/><path d="M8 10h8m-8 4h8"/></symbol>
@@ -20,19 +22,39 @@
     <symbol id="i-erase" viewBox="0 0 24 24"><path d="M7 19 3 15a2 2 0 0 1 0-3l8-8a2 2 0 0 1 3 0l6 6a2 2 0 0 1 0 3l-6 6H7Zm0-11 9 9m-3 2h8"/></symbol>
     <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 5 4 10l5 5m-5-5h10a5 5 0 0 1 0 10h-2"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
-    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-hint" viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4M8.5 14.5C7 13.3 6 11.5 6 9.5a6 6 0 1 1 12 0c0 2-1 3.8-2.5 5-.5.4-.8 1-.9 1.5H9.4c-.1-.5-.4-1.1-.9-1.5Z"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4.5-6 3.5-12 5"/></symbol>
+    <symbol id="i-merge" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="16" r="2.5"/><path d="M6 8.5v7M6 8.5c0 4.5 6 4 9.5 6.5"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.3 10.8 7.4-4.6m-7.4 7 7.4 4.6"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.7M4 4v4.7h4.7"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
   </svg>
+
   <div class="app-shell">
-    <!-- MD3 Top App Bar -->
+    <!-- MD3 Expressive Top App Bar -->
     <header class="top-app-bar">
       <div class="app-bar-inner">
         <div class="brand-group">
           <span class="brand-icon"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg></span>
           <span class="app-title">AquaGrid</span>
         </div>
-        <div class="top-controls">
-          <button id="btnOpenPresets" class="md-btn md-btn-text"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg>Library</button>
-          <button id="btnOpenEditor" class="md-btn md-btn-filled"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New puzzle</button>
+        <nav class="top-controls" aria-label="Main navigation">
+          <button id="btnOpenPresets" class="md-btn md-btn-tonal">
+            <svg class="icon" aria-hidden="true"><use href="#i-library"/></svg><span>Library</span>
+          </button>
+          <button id="btnOpenImport" class="md-btn md-btn-tonal">
+            <svg class="icon" aria-hidden="true"><use href="#i-transfer"/></svg><span>Import / Export</span>
+          </button>
+          <button id="btnOpenEditor" class="md-btn md-btn-filled">
+            <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span>New puzzle</span>
+          </button>
+          <button id="btnBoardHelp" class="md-icon-btn" title="How to play?" aria-label="How to play?" aria-haspopup="dialog">
+            <svg class="icon" aria-hidden="true"><use href="#i-help"/></svg>
+          </button>
           <select id="languageSelect" class="md-select language-select" aria-label="Language" title="Language">
             <option value="en" lang="en" aria-label="English">EN</option>
             <option value="pl" lang="pl" aria-label="Polski">PL</option>
@@ -42,7 +64,7 @@
           <button id="btnThemeToggle" class="md-icon-btn" title="Dark theme" aria-label="Dark theme" aria-pressed="false">
             <svg class="icon" aria-hidden="true"><use href="#i-theme"/></svg>
           </button>
-        </div>
+        </nav>
       </div>
     </header>
 
@@ -50,28 +72,26 @@
     <main class="workspace">
       <section class="puzzle-heading" aria-labelledby="metaTitle">
         <div class="puzzle-identity">
-          <div class="puzzle-meta"><span>Architekt</span><span id="metaSize"></span><span id="metaBranch"></span></div>
           <h1 id="metaTitle">Loading puzzle…</h1>
         </div>
         <div class="puzzle-controls">
           <label class="tank-progress">
-            <span>Tanks placed <strong id="metaProgress">—</strong></span>
+            <span><span>Tanks placed</span> <strong id="metaProgress">—</strong></span>
             <progress id="tankProgress" max="1" value="0"></progress>
           </label>
           <button id="btnPuzzleOptions" class="md-icon-btn" popovertarget="puzzleOptions" aria-label="Puzzle options" title="Puzzle options">
             <svg class="icon" aria-hidden="true"><use href="#i-more"/></svg>
           </button>
           <div id="puzzleOptions" class="puzzle-options" popover>
-            <button id="btnOpenImport">Import or export JSON</button>
-            <button id="btnSaveGameTop">Download progress</button>
-            <button id="btnReset">Reset board</button>
-            <button id="btnDeletePuzzle" class="danger-text" disabled>Delete puzzle</button>
+            <button id="btnPublishCurrentTop"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><span>Share to Public catalog</span></button>
+            <button id="btnReset"><svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg><span>Reset board</span></button>
+            <button id="btnDeletePuzzle" class="danger-text" disabled><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span>Delete puzzle</span></button>
           </div>
         </div>
       </section>
+
       <!-- Left / Center Board Area -->
       <section class="board-pane" aria-label="Puzzle board">
-        <!-- Toolbar -->
         <div class="board-toolbar">
           <div class="tool-group" role="group" aria-label="Board tools">
             <button class="seg-btn active" data-tool="tank" aria-pressed="true" aria-keyshortcuts="T 1" title="Place or remove a tank (T or 1)">
@@ -97,49 +117,42 @@
           </div>
         </div>
 
-        <!-- Status / Win / Verification Banner -->
         <div id="statusBanner" class="status-banner" role="status"></div>
 
-        <!-- Puzzle Grid Card -->
         <div class="grid-card">
           <div class="board-scroll puzzle-scroll">
             <div id="boardContainer" class="board-container">
-              <div id="boardGrid" class="board-grid" role="group" aria-label="Puzzle cells and clues" aria-describedby="boardHint"></div>
+              <div id="boardGrid" class="board-grid" role="group" aria-label="Puzzle cells and clues"></div>
               <svg id="linkOverlay" class="link-overlay" aria-hidden="true"></svg>
             </div>
           </div>
         </div>
-        <div class="board-footer">
-          <p id="boardHint" class="muted-text">Select a cell to place or remove a tank.</p>
-          <button id="btnBoardHelp" class="md-btn md-btn-text" aria-haspopup="dialog">How to play?</button>
-        </div>
       </section>
 
-      <!-- Right Sidebar: Modes, Solver, Worktrees & Checkpoints -->
-      <aside class="sidebar" aria-label="Solving and progress">
-        <!-- Modes & Solver Card -->
+      <!-- Right Sidebar: Solve + Git Branches -->
+      <aside class="sidebar" aria-label="Solving and branches">
         <section class="sidebar-card assist-card">
           <h2 class="card-title">Solve</h2>
           <div class="action-grid">
-            <button id="btnVerify" class="md-btn md-btn-tonal"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Check board</button>
-            <button id="btnHint" class="md-btn md-btn-outlined" title="Place and link one tank">Place a hint</button>
+            <button id="btnVerify" class="md-btn md-btn-tonal">
+              <svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span>Check board</span>
+            </button>
+            <button id="btnHint" class="md-btn md-btn-tonal-alt" title="Place and link one tank">
+              <svg class="icon" aria-hidden="true"><use href="#i-hint"/></svg><span>Hint</span>
+            </button>
           </div>
 
-          <label class="switch-row" for="toggleConflict">
-            <div>
-              <div id="conflictLabel" class="switch-label">Show conflicts</div>
-              <div id="conflictDesc" class="switch-desc">Flag rule violations as you play.</div>
-            </div>
-            <input id="toggleConflict" type="checkbox" role="switch" class="md-switch" aria-labelledby="conflictLabel" aria-describedby="conflictDesc" />
-          </label>
+          <div class="switch-stack">
+            <label class="switch-row" for="toggleConflict">
+              <span id="conflictLabel" class="switch-label">Show conflicts</span>
+              <input id="toggleConflict" type="checkbox" role="switch" class="md-switch" aria-labelledby="conflictLabel" />
+            </label>
 
-          <label class="switch-row" for="toggleLazy">
-            <div>
-              <div id="autoLabel" class="switch-label">Mark impossible cells</div>
-              <div id="autoDesc" class="switch-desc">Add X marks automatically.</div>
-            </div>
-            <input id="toggleLazy" type="checkbox" role="switch" class="md-switch" aria-labelledby="autoLabel" aria-describedby="autoDesc" />
-          </label>
+            <label class="switch-row" for="toggleLazy">
+              <span id="autoLabel" class="switch-label">Auto-mark X</span>
+              <input id="toggleLazy" type="checkbox" role="switch" class="md-switch" aria-labelledby="autoLabel" />
+            </label>
+          </div>
 
           <div id="conflictBox" class="conflict-box hidden" role="status"></div>
 
@@ -149,180 +162,221 @@
           </div>
         </section>
 
-        <!-- Git-Worktree Branches & Checkpoints Card -->
-        <section class="sidebar-card progress-card">
+        <!-- Git-style Branch Graph & Checkpoints Card -->
+        <section class="sidebar-card branches-card">
           <div class="card-header-row">
-            <h2 class="card-title">Progress</h2>
-            <span id="stepBadge" class="muted-text">Step 0</span>
+            <h2 class="card-title card-title-icon">
+              <svg class="icon" aria-hidden="true"><use href="#i-branch"/></svg><span>Branches</span>
+            </h2>
           </div>
 
-          <p class="muted-text">Save a position or try a different path in a separate branch.</p>
-          <details class="progress-details">
-            <summary>History &amp; branches <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
-            <div class="progress-content">
-              <label class="field-label">Checkpoint or branch name (optional)
-                <input id="inputCheckpointName" type="text" class="md-input" maxlength="120" />
-              </label>
-              <div class="action-grid">
-                <button id="btnSaveCheckpoint" class="md-btn md-btn-tonal">Save checkpoint</button>
-                <button id="btnForkBranch" class="md-btn md-btn-outlined">New branch</button>
-              </div>
-              <h3 class="subsection-title">Branches</h3>
-              <div id="branchesList" class="item-list"></div>
-              <p id="mergeFeedback" class="muted-text" role="status"></p>
-              <h3 class="subsection-title">Checkpoints</h3>
-              <div id="checkpointsList" class="item-list"></div>
-              <details>
-                <summary>Move history <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
-                <div id="timelineList" class="timeline-list"></div>
-              </details>
+          <div class="branch-create-box">
+            <input id="inputCheckpointName" type="text" class="md-input" maxlength="120" placeholder="Name (optional)" aria-label="Checkpoint or branch name (optional)" />
+            <div class="action-grid">
+              <button id="btnSaveCheckpoint" class="md-btn md-btn-tonal">
+                <svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg><span>Save checkpoint</span>
+              </button>
+              <button id="btnForkBranch" class="md-btn md-btn-tonal-alt">
+                <svg class="icon" aria-hidden="true"><use href="#i-branch"/></svg><span>New branch</span>
+              </button>
             </div>
-          </details>
+          </div>
+
+          <p id="mergeFeedback" class="error-banner hidden" role="status"></p>
+
+          <div id="branchPills" class="branch-pills" role="list" aria-label="Branches"></div>
+
+          <div id="gitGraph" class="git-graph" aria-label="Git branch history graph"></div>
         </section>
       </aside>
     </main>
   </div>
 
+  <!-- Modal: How to play (all rules, controls, assistants & branches) -->
   <dialog id="modalHelp" class="md-dialog" aria-labelledby="helpTitle">
     <div class="dialog-header">
       <h2 id="helpTitle" class="dialog-title">How to play Architekt</h2>
-      <button class="md-icon-btn" data-close="modalHelp" aria-label="Close">✕</button>
+      <button class="md-icon-btn" data-close="modalHelp" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <div class="dialog-body help-copy">
-      <h3>Rules</h3>
-      <p>Give every house exactly one tank in a cell directly above, below, left, or right of it. Link each tank to its house. Tanks cannot touch, even diagonally.</p>
-      <p>The clues tell you how many tanks belong in each row or column. Select a clue to cross it off.</p>
-      <h3>Controls</h3>
-      <p>Select a tool, then click or tap a cell. On a mouse, right-click to mark X or drag to mark several cells.</p>
-      <p>With the Link tool, select a house and then an adjacent cell, or drag from the house. An empty cell gets a tank automatically.</p>
-      <p>Use arrow keys to move around the board and Enter or Space to use a tool. Press 1–5 to choose a tool, Ctrl+Z to undo, and Ctrl+Y to redo (use ⌘ on Mac).</p>
+      <section class="help-section">
+        <h3>Rules</h3>
+        <p>Give every house exactly one tank in a cell directly above, below, left, or right of it. Link each tank to its house. Tanks cannot touch, even diagonally.</p>
+        <p>The clues tell you how many tanks belong in each row or column. Select a clue to cross it off.</p>
+      </section>
+
+      <section class="help-section">
+        <h3>Controls</h3>
+        <p>Select a tool, then click or tap a cell. On a mouse, right-click to mark X or drag to mark several cells.</p>
+        <p>With the Link tool, select a house and then an adjacent cell, or drag from the house. An empty cell gets a tank automatically.</p>
+        <p>Use arrow keys to move around the board and Enter or Space to use a tool. Press 1–5 to choose a tool, Ctrl+Z to undo, and Ctrl+Y to redo (use ⌘ on Mac).</p>
+      </section>
+
+      <section class="help-section">
+        <h3>Assistants</h3>
+        <p>Use Check board to verify whether your current board can still be solved and highlight mistakes, or use Hint to place and link one valid tank.</p>
+        <p>Turn on Show conflicts to flag rule violations as you play, and Auto-mark X to automatically place X marks around tanks and in completed rows or columns.</p>
+      </section>
+
+      <section class="help-section">
+        <h3>Git branches &amp; checkpoints</h3>
+        <p>Save a checkpoint before trying a guess, or create a new branch to explore an alternative solution path without affecting main. Click any commit node on the graph to jump to that step, or merge a branch back into main.</p>
+      </section>
     </div>
   </dialog>
 
-  <!-- Modal: JSON Import & LLM Prompt -->
+  <!-- Modal: Import & Export (dedicated grouped menu) -->
   <dialog id="modalImport" class="md-dialog" aria-labelledby="importTitle">
-      <div class="dialog-header">
-        <h2 id="importTitle" class="dialog-title">Import / Save JSON &amp; LLM Prompt</h2>
-        <button class="md-icon-btn" data-close="modalImport" aria-label="Close">✕</button>
+    <div class="dialog-header">
+      <h2 id="importTitle" class="dialog-title">Import &amp; Export</h2>
+      <button class="md-icon-btn" data-close="modalImport" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="dialog-body">
+      <div class="modal-tabs" role="tablist" aria-label="Import and export sections">
+        <button id="tabImportBtn" class="md-tab" role="tab" aria-selected="true" aria-controls="panelImport">Import JSON</button>
+        <button id="tabExportBtn" class="md-tab" role="tab" aria-selected="false" aria-controls="panelExport">Export</button>
+        <button id="tabLlmBtn" class="md-tab" role="tab" aria-selected="false" aria-controls="panelLlm">Photo → JSON</button>
       </div>
-      <div class="dialog-body">
-        <div class="prompt-banner">
-          <div>
-            <strong>Transfer Game or Photo → JSON via LLM</strong>
-            <p class="muted-text">Download/copy your current progress (marks, links, branches, checkpoints) to move to another PC, or copy the LLM prompt for a puzzle photo.</p>
-          </div>
-          <div class="prompt-actions">
-            <button id="btnDownloadSave" class="md-btn md-btn-filled">Download Save (.json)</button>
-            <button id="btnCopySave" class="md-btn md-btn-tonal">Copy Save JSON</button>
-            <button id="btnCopyPrompt" class="md-btn md-btn-tonal">Copy LLM Prompt</button>
-            <button id="btnExportCurrent" class="md-btn md-btn-outlined">Copy Blank JSON</button>
-          </div>
-        </div>
 
-        <details class="prompt-preview">
-          <summary>Preview LLM Prompt &amp; JSON Contract</summary>
-          <pre id="llmPromptPreview" class="code-pre"></pre>
-        </details>
-
+      <section id="panelImport" class="tab-panel" role="tabpanel" aria-labelledby="tabImportBtn">
         <div class="file-row">
-          <label class="md-btn md-btn-outlined file-label">
-            Upload .json file
+          <label class="md-btn md-btn-tonal file-label">
+            <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+            <span>Upload .json file</span>
             <input id="fileImportJson" type="file" accept=".json,application/json,.txt" />
           </label>
           <span class="muted-text">Paste either a Blank Puzzle JSON or a Saved Game JSON below:</span>
         </div>
 
-        <textarea id="textareaImportJson" class="md-textarea" rows="11" aria-label="Puzzle or saved game JSON" placeholder='{"version": 1, "title": "...", "width": 6, "height": 6, "col_clues": [...], "row_clues": [...], "rows": [".H....", ...]}'></textarea>
+        <textarea id="textareaImportJson" class="md-textarea" rows="10" aria-label="Puzzle or saved game JSON" placeholder='{"version": 1, "title": "...", "width": 6, "height": 6, "col_clues": [...], "row_clues": [...], "rows": [".H....", ...]}'></textarea>
+
         <label class="checkbox-row">
           <input id="chkImportSharePreset" type="checkbox" />
-          <span>Also publish to Shared Presets (so other people can start their own copy)</span>
+          <span>Also publish to Public catalog</span>
         </label>
+
         <div id="importErrorBox" class="error-banner hidden"></div>
-      </div>
-      <div class="dialog-footer">
-        <button class="md-btn md-btn-text" data-close="modalImport">Cancel</button>
-        <button id="btnSubmitImport" class="md-btn md-btn-filled">Import &amp; Validate</button>
-      </div>
+
+        <div class="tab-panel-actions">
+          <button id="btnSubmitImport" class="md-btn md-btn-filled">Import &amp; Validate</button>
+        </div>
+      </section>
+
+      <section id="panelExport" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabExportBtn">
+        <div class="export-card">
+          <div>
+            <h3>Saved game</h3>
+            <p class="muted-text">Includes marks, links, branches, and checkpoints.</p>
+          </div>
+          <div class="prompt-actions">
+            <button id="btnDownloadSave" class="md-btn md-btn-filled">
+              <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download Save (.json)</span>
+            </button>
+            <button id="btnCopySave" class="md-btn md-btn-tonal">
+              <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy Save JSON</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="export-card">
+          <div>
+            <h3>Blank puzzle</h3>
+            <p class="muted-text">Clean puzzle layout without your moves.</p>
+          </div>
+          <div class="prompt-actions">
+            <button id="btnDownloadBlank" class="md-btn md-btn-tonal">
+              <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download Blank (.json)</span>
+            </button>
+            <button id="btnExportCurrent" class="md-btn md-btn-tonal-alt">
+              <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy Blank JSON</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section id="panelLlm" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabLlmBtn">
+        <div class="export-card">
+          <div>
+            <h3>Photo → JSON via LLM</h3>
+            <p class="muted-text">Copy this prompt and attach a photo of an Architekt puzzle in any vision LLM, then paste the result in Import JSON.</p>
+          </div>
+          <button id="btnCopyPrompt" class="md-btn md-btn-filled">
+            <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy LLM Prompt</span>
+          </button>
+        </div>
+        <pre id="llmPromptPreview" class="code-pre"></pre>
+      </section>
+    </div>
   </dialog>
 
   <!-- Modal: In-App Puzzle Editor -->
   <dialog id="modalEditor" class="md-dialog md-dialog-wide" aria-labelledby="editorTitle">
-      <div class="dialog-header">
-        <h2 id="editorTitle" class="dialog-title">Create Puzzle (Editor)</h2>
-        <button class="md-icon-btn" data-close="modalEditor" aria-label="Close">✕</button>
-      </div>
-      <div class="dialog-body">
-        <div class="editor-controls">
-          <label class="field-label">
-            Title
-            <input id="edTitle" type="text" class="md-input" value="Custom Puzzle" />
-          </label>
-          <label class="field-label small-field">
-            Width
-            <input id="edWidth" type="number" min="2" max="30" value="6" class="md-input" />
-          </label>
-          <label class="field-label small-field">
-            Height
-            <input id="edHeight" type="number" min="2" max="30" value="6" class="md-input" />
-          </label>
-          <button id="btnEdResize" class="md-btn md-btn-tonal">Apply Size</button>
-          <div id="edBalanceChip" class="md-chip">Sums: 0 / 0 · Houses: 0</div>
-        </div>
-        <p class="muted-text">Click grid cells to toggle houses, and enter column/row tank counts along the edges.</p>
-        <div class="board-scroll">
-          <div id="editorGrid" class="editor-grid"></div>
-        </div>
-        <label class="checkbox-row">
-          <input id="chkEditorSharePreset" type="checkbox" />
-          <span>Also publish to Shared Presets</span>
+    <div class="dialog-header">
+      <h2 id="editorTitle" class="dialog-title">Create Puzzle (Editor)</h2>
+      <button class="md-icon-btn" data-close="modalEditor" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="dialog-body">
+      <div class="editor-controls">
+        <label class="field-label editor-title-field">
+          Title
+          <input id="edTitle" type="text" class="md-input" value="Custom Puzzle" />
         </label>
-        <div id="editorErrorBox" class="error-banner hidden"></div>
+        <label class="field-label small-field">
+          Width
+          <input id="edWidth" type="number" min="2" max="30" value="6" class="md-input" />
+        </label>
+        <label class="field-label small-field">
+          Height
+          <input id="edHeight" type="number" min="2" max="30" value="6" class="md-input" />
+        </label>
+        <button id="btnEdResize" class="md-btn md-btn-tonal">Apply Size</button>
+        <div id="edBalanceChip" class="md-chip">Sums: 0 / 0 · Houses: 0</div>
       </div>
-      <div class="dialog-footer">
-        <button class="md-btn md-btn-text" data-close="modalEditor">Cancel</button>
-        <button id="btnSubmitEditor" class="md-btn md-btn-filled">Create Puzzle</button>
+      <p class="muted-text">Click grid cells to toggle houses, and enter column/row tank counts along the edges.</p>
+      <div class="board-scroll">
+        <div id="editorGrid" class="editor-grid"></div>
       </div>
+      <label class="checkbox-row">
+        <input id="chkEditorSharePreset" type="checkbox" />
+        <span>Also publish to Public catalog</span>
+      </label>
+      <div id="editorErrorBox" class="error-banner hidden"></div>
+    </div>
+    <div class="dialog-footer">
+      <button class="md-btn md-btn-text" data-close="modalEditor">Cancel</button>
+      <button id="btnSubmitEditor" class="md-btn md-btn-filled">Create Puzzle</button>
+    </div>
   </dialog>
 
-  <!-- Modal: Shared Presets & Private Workspace -->
+  <!-- Modal: Puzzle Library (no workspaces!) -->
   <dialog id="modalPresets" class="md-dialog" aria-labelledby="presetsTitle">
-      <div class="dialog-header">
-        <h2 id="presetsTitle" class="dialog-title">Puzzle library</h2>
-        <button class="md-icon-btn" data-close="modalPresets" aria-label="Close">✕</button>
+    <div class="dialog-header">
+      <h2 id="presetsTitle" class="dialog-title">Puzzle library</h2>
+      <button class="md-icon-btn" data-close="modalPresets" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="dialog-body">
+      <div class="modal-tabs" role="tablist" aria-label="Library sections">
+        <button id="btnLocalLibrary" class="md-tab" role="tab" aria-selected="true" aria-controls="localLibrary">My puzzles</button>
+        <button id="btnPublicLibrary" class="md-tab" role="tab" aria-selected="false" aria-controls="publicLibrary">Public catalog</button>
       </div>
-      <div class="dialog-body">
-        <div class="library-nav" role="group" aria-label="Library sections">
-          <button id="btnLocalLibrary" class="md-btn md-btn-tonal" aria-pressed="true" aria-controls="localLibrary">My puzzles</button>
-          <button id="btnPublicLibrary" class="md-btn md-btn-tonal" aria-pressed="false" aria-controls="publicLibrary">Public catalog</button>
-        </div>
-        <section id="publicLibrary" class="library-section hidden" aria-labelledby="btnPublicLibrary">
-          <div class="prompt-banner">
-            <p class="muted-text">Add a puzzle to play your own copy. Only blank puzzles are shared.</p>
-            <button id="btnPublishCurrent" class="md-btn md-btn-outlined">Share Current Puzzle</button>
-          </div>
-          <label class="field-label">Find a puzzle
+
+      <section id="localLibrary" class="library-section" role="tabpanel" aria-labelledby="btnLocalLibrary">
+        <div id="localPuzzlesList" class="catalog-list"></div>
+      </section>
+
+      <section id="publicLibrary" class="library-section hidden" role="tabpanel" aria-labelledby="btnPublicLibrary">
+        <div class="catalog-toolbar">
+          <label class="field-label catalog-search">
+            Find a puzzle
             <input id="presetSearch" class="md-input" type="search" />
           </label>
-          <div id="sharedPresetsList" class="catalog-list"></div>
-        </section>
-        <section id="localLibrary" class="library-section" aria-labelledby="btnLocalLibrary">
-          <p class="muted-text">Progress is saved in this browser. Download a JSON backup to keep it or move it to another device.</p>
-          <div id="localPuzzlesList" class="catalog-list"></div>
-          <details class="library-workspaces">
-            <summary>Workspaces</summary>
-            <p id="workspaceName" class="muted-text"></p>
-            <div class="inline-form">
-              <input id="inputWorkspaceId" type="text" class="md-input" aria-label="Workspace name" placeholder="Workspace name (e.g. default, alex)…" />
-              <button id="btnSwitchWorkspace" class="md-btn md-btn-tonal">Switch</button>
-              <button id="btnNewWorkspace" class="md-btn md-btn-outlined">New Private</button>
-            </div>
-            <div id="workspacesList" class="item-list"></div>
-          </details>
-        </section>
-      </div>
-      <div class="dialog-footer">
-        <button class="md-btn md-btn-text" data-close="modalPresets">Close</button>
-      </div>
+          <button id="btnPublishCurrent" class="md-btn md-btn-tonal">
+            <svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><span>Share Current Puzzle</span>
+          </button>
+        </div>
+        <div id="sharedPresetsList" class="catalog-list"></div>
+      </section>
+    </div>
   </dialog>
 
   <!-- MD3 Snackbar -->
