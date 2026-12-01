@@ -1,8 +1,7 @@
 use crate::history::{BoardAction, PuzzleSession};
 use crate::io::{
-    builtin_puzzles, export_game_json, export_puzzle_json, is_saved_game_json,
-    llm_prompt_template, parse_game_json, parse_puzzle_json, AppPersistedState, StateStore,
-    WorkspaceState,
+    builtin_puzzles, export_game_json, export_puzzle_json, is_saved_game_json, llm_prompt_template,
+    parse_game_json, parse_puzzle_json, AppPersistedState, StateStore, WorkspaceState,
 };
 use crate::model::{BoardState, Coord, PuzzleDef};
 use crate::rules::{analyze_conflicts, is_solved, ConflictReport};

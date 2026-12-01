@@ -650,7 +650,10 @@ impl AppPersistedState {
     pub fn with_builtins() -> Self {
         let presets = builtin_puzzles();
         let mut workspaces = BTreeMap::new();
-        workspaces.insert("default".to_string(), WorkspaceState::from_presets(&presets));
+        workspaces.insert(
+            "default".to_string(),
+            WorkspaceState::from_presets(&presets),
+        );
         Self {
             shared_presets: presets,
             workspaces,
