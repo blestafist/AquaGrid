@@ -1,0 +1,354 @@
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// 0-based grid coordinate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Coord {
+    pub row: usize,
+    pub col: usize,
+}
+
+impl Coord {
+    pub const fn new(row: usize, col: usize) -> Self {
+        Self { row, col }
+    }
+
+    /// Returns true if `other` is orthogonally adjacent (up, down, left, or right).
+    pub fn is_ortho_adjacent(self, other: Coord) -> bool {
+        let dr = self.row.abs_diff(other.row);
+        let dc = self.col.abs_diff(other.col);
+        (dr == 1 && dc == 0) || (dr == 0 && dc == 1)
+    }
+
+    /// Returns true if `other` is in the 8-neighborhood (orthogonally or diagonally adjacent).
+    pub fn is_king_adjacent(self, other: Coord) -> bool {
+        self != other && self.row.abs_diff(other.row) <= 1 && self.col.abs_diff(other.col) <= 1
+    }
+
+    /// Returns orthogonally adjacent coordinates within `[0..height) x [0..width)`.
+    pub fn ortho_neighbors(self, width: usize, height: usize) -> Vec<Coord> {
+        let mut out = Vec::with_capacity(4);
+        if self.row > 0 {
+            out.push(Coord::new(self.row - 1, self.col));
+        }
+        if self.row + 1 < height {
+            out.push(Coord::new(self.row + 1, self.col));
+        }
+        if self.col > 0 {
+            out.push(Coord::new(self.row, self.col - 1));
+        }
+        if self.col + 1 < width {
+            out.push(Coord::new(self.row, self.col + 1));
+        }
+        out
+    }
+
+    /// Returns all up to 8 surrounding coordinates within `[0..height) x [0..width)`.
+    pub fn king_neighbors(self, width: usize, height: usize) -> Vec<Coord> {
+        let mut out = Vec::with_capacity(8);
+        let r_start = self.row.saturating_sub(1);
+        let r_end = (self.row + 1).min(height.saturating_sub(1));
+        let c_start = self.col.saturating_sub(1);
+        let c_end = (self.col + 1).min(width.saturating_sub(1));
+        for r in r_start..=r_end {
+            for c in c_start..=c_end {
+                if r != self.row || c != self.col {
+                    out.push(Coord::new(r, c));
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Static definition of an Architekt (Houses & Tanks) puzzle.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PuzzleDef {
+    pub id: String,
+    pub title: String,
+    pub width: usize,
+    pub height: usize,
+    pub col_clues: Vec<usize>,
+    pub row_clues: Vec<usize>,
+    pub houses: BTreeSet<Coord>,
+}
+
+impl PuzzleDef {
+    /// Creates a new puzzle definition and builds its house set.
+    pub fn new(
+        id: impl Into<String>,
+        title: impl Into<String>,
+        width: usize,
+        height: usize,
+        col_clues: Vec<usize>,
+        row_clues: Vec<usize>,
+        houses: impl IntoIterator<Item = Coord>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            width,
+            height,
+            col_clues,
+            row_clues,
+            houses: houses.into_iter().collect(),
+        }
+    }
+
+    /// Checks whether `c` lies inside the puzzle grid.
+    pub fn in_bounds(&self, c: Coord) -> bool {
+        c.row < self.height && c.col < self.width
+    }
+
+    /// Converts `Coord` to a linear row-major index.
+    pub fn idx(&self, c: Coord) -> usize {
+        c.row * self.width + c.col
+    }
+
+    /// Converts a linear row-major index to `Coord`.
+    pub fn coord(&self, idx: usize) -> Coord {
+        Coord::new(idx / self.width, idx % self.width)
+    }
+
+    /// Returns true if `c` contains a fixed house.
+    pub fn is_house(&self, c: Coord) -> bool {
+        self.houses.contains(&c)
+    }
+
+    /// Returns orthogonal neighbors inside the grid.
+    pub fn ortho_neighbors(&self, c: Coord) -> Vec<Coord> {
+        c.ortho_neighbors(self.width, self.height)
+    }
+
+    /// Returns 8-neighborhood cells inside the grid.
+    pub fn king_neighbors(&self, c: Coord) -> Vec<Coord> {
+        c.king_neighbors(self.width, self.height)
+    }
+
+    /// Validates structural invariants of the puzzle definition.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.width == 0 || self.height == 0 {
+            return Err("Grid width and height must be positive".to_string());
+        }
+        if self.width > 64 || self.height > 64 {
+            return Err("Grid dimensions must be at most 64x64".to_string());
+        }
+        if self.col_clues.len() != self.width {
+            return Err(format!(
+                "Expected {} col_clues, got {}",
+                self.width,
+                self.col_clues.len()
+            ));
+        }
+        if self.row_clues.len() != self.height {
+            return Err(format!(
+                "Expected {} row_clues, got {}",
+                self.height,
+                self.row_clues.len()
+            ));
+        }
+        for &c in &self.col_clues {
+            if c > self.height {
+                return Err(format!("Column clue {c} exceeds grid height {}", self.height));
+            }
+        }
+        for &r in &self.row_clues {
+            if r > self.width {
+                return Err(format!("Row clue {r} exceeds grid width {}", self.width));
+            }
+        }
+        for &h in &self.houses {
+            if !self.in_bounds(h) {
+                return Err(format!("House at ({}, {}) is out of bounds", h.row, h.col));
+            }
+        }
+        let row_sum: usize = self.row_clues.iter().sum();
+        let col_sum: usize = self.col_clues.iter().sum();
+        if row_sum != col_sum {
+            return Err(format!(
+                "Sum of row_clues ({row_sum}) does not equal sum of col_clues ({col_sum})"
+            ));
+        }
+        if row_sum != self.houses.len() {
+            return Err(format!(
+                "Total clues ({row_sum}) does not match house count ({})",
+                self.houses.len()
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Player mark stored on a non-house cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PlayerCell {
+    #[default]
+    Empty,
+    Tank,
+    Excluded,
+    Note,
+}
+
+/// Complete mutable solving state for a puzzle board.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoardState {
+    pub cells: Vec<PlayerCell>,
+    /// Maps a placed tank coordinate to its paired house coordinate.
+    pub links: BTreeMap<Coord, Coord>,
+    pub crossed_rows: Vec<bool>,
+    pub crossed_cols: Vec<bool>,
+}
+
+impl BoardState {
+    /// Creates an empty solving state for `puzzle`.
+    pub fn new(puzzle: &PuzzleDef) -> Self {
+        Self {
+            cells: vec![PlayerCell::Empty; puzzle.width * puzzle.height],
+            links: BTreeMap::new(),
+            crossed_rows: vec![false; puzzle.height],
+            crossed_cols: vec![false; puzzle.width],
+        }
+    }
+
+    /// Reads the player mark at `c` (houses always report `PlayerCell::Empty`).
+    pub fn get(&self, puzzle: &PuzzleDef, c: Coord) -> PlayerCell {
+        if !puzzle.in_bounds(c) || puzzle.is_house(c) {
+            return PlayerCell::Empty;
+        }
+        self.cells[puzzle.idx(c)]
+    }
+
+    /// Sets the player mark at `c`, clearing any stale link if `c` is no longer a tank.
+    pub fn set_cell(&mut self, puzzle: &PuzzleDef, c: Coord, mark: PlayerCell) {
+        if !puzzle.in_bounds(c) || puzzle.is_house(c) {
+            return;
+        }
+        let idx = puzzle.idx(c);
+        self.cells[idx] = mark;
+        if mark != PlayerCell::Tank {
+            self.links.remove(&c);
+        }
+    }
+
+    /// Sets or removes the explicit link from `tank` to `house`.
+    pub fn set_link(&mut self, puzzle: &PuzzleDef, tank: Coord, house: Option<Coord>) {
+        match house {
+            Some(h)
+                if self.get(puzzle, tank) == PlayerCell::Tank
+                    && puzzle.is_house(h)
+                    && tank.is_ortho_adjacent(h) =>
+            {
+                // Ensure 1-to-1 invariant for explicit links when reassigning a house.
+                self.links.retain(|&t, &mut existing_h| t == tank || existing_h != h);
+                self.links.insert(tank, h);
+            }
+            _ => {
+                self.links.remove(&tank);
+            }
+        }
+    }
+
+    /// Returns the house currently linked to `tank`, if any.
+    pub fn tank_linked_house(&self, tank: Coord) -> Option<Coord> {
+        self.links.get(&tank).copied()
+    }
+
+    /// Returns the tank currently linked to `house`, if any.
+    pub fn house_linked_tank(&self, house: Coord) -> Option<Coord> {
+        self.links
+            .iter()
+            .find_map(|(&t, &h)| if h == house { Some(t) } else { None })
+    }
+
+    /// Counts tanks in `row`.
+    pub fn tanks_in_row(&self, puzzle: &PuzzleDef, row: usize) -> usize {
+        (0..puzzle.width)
+            .filter(|&col| self.get(puzzle, Coord::new(row, col)) == PlayerCell::Tank)
+            .count()
+    }
+
+    /// Counts tanks in `col`.
+    pub fn tanks_in_col(&self, puzzle: &PuzzleDef, col: usize) -> usize {
+        (0..puzzle.height)
+            .filter(|&row| self.get(puzzle, Coord::new(row, col)) == PlayerCell::Tank)
+            .count()
+    }
+
+    /// Returns all coordinates currently marked as `PlayerCell::Tank`.
+    pub fn all_tanks(&self, puzzle: &PuzzleDef) -> Vec<Coord> {
+        let mut tanks = Vec::new();
+        for row in 0..puzzle.height {
+            for col in 0..puzzle.width {
+                let c = Coord::new(row, col);
+                if self.get(puzzle, c) == PlayerCell::Tank {
+                    tanks.push(c);
+                }
+            }
+        }
+        tanks
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_puzzle() -> PuzzleDef {
+        PuzzleDef::new(
+            "test-4x4",
+            "Test 4x4",
+            4,
+            4,
+            vec![1, 0, 1, 1],
+            vec![1, 1, 0, 1],
+            [Coord::new(0, 1), Coord::new(1, 3), Coord::new(3, 1)],
+        )
+    }
+
+    #[test]
+    fn coord_adjacency_works() {
+        let c = Coord::new(1, 1);
+        assert!(c.is_ortho_adjacent(Coord::new(0, 1)));
+        assert!(c.is_ortho_adjacent(Coord::new(1, 2)));
+        assert!(!c.is_ortho_adjacent(Coord::new(0, 0)));
+        assert!(c.is_king_adjacent(Coord::new(0, 0)));
+        assert!(!c.is_king_adjacent(c));
+        assert_eq!(Coord::new(0, 0).king_neighbors(4, 4).len(), 3);
+        assert_eq!(c.king_neighbors(4, 4).len(), 8);
+    }
+
+    #[test]
+    fn puzzle_validation_catches_bad_sums() {
+        let mut p = sample_puzzle();
+        assert!(p.validate().is_ok());
+
+        p.row_clues[0] = 2;
+        assert!(p.validate().is_err());
+    }
+
+    #[test]
+    fn board_state_maintains_link_invariants() {
+        let p = sample_puzzle();
+        let mut board = BoardState::new(&p);
+        let t1 = Coord::new(0, 0);
+        let t2 = Coord::new(0, 2);
+        let h = Coord::new(0, 1);
+
+        board.set_cell(&p, t1, PlayerCell::Tank);
+        board.set_link(&p, t1, Some(h));
+        assert_eq!(board.tank_linked_house(t1), Some(h));
+        assert_eq!(board.house_linked_tank(h), Some(t1));
+
+        // Linking a second tank to the same house transfers the link cleanly.
+        board.set_cell(&p, t2, PlayerCell::Tank);
+        board.set_link(&p, t2, Some(h));
+        assert_eq!(board.tank_linked_house(t1), None);
+        assert_eq!(board.tank_linked_house(t2), Some(h));
+
+        // Removing tank removes link.
+        board.set_cell(&p, t2, PlayerCell::Excluded);
+        assert_eq!(board.tank_linked_house(t2), None);
+        assert_eq!(board.house_linked_tank(h), None);
+    }
+}
