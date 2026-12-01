@@ -525,13 +525,14 @@ fn propagate(ctx: &SearchCtx<'_>, state: &mut SolverState) -> Result<(), ()> {
                 let first_coord = puzzle.coord(state.house_candidates[h_idx][0]);
                 for n in puzzle.king_neighbors(first_coord) {
                     let n_idx = puzzle.idx(n);
-                    if state.cells[n_idx] == CellDomain::Excluded {
+                    if state.cells[n_idx] == CellDomain::Excluded
+                        || state.house_candidates[h_idx].contains(&n_idx)
+                    {
                         continue;
                     }
-                    let blocked_by_all = state.house_candidates[h_idx].iter().all(|&cand_idx| {
-                        let cand = puzzle.coord(cand_idx);
-                        cand == n || cand.is_king_adjacent(n)
-                    });
+                    let blocked_by_all = state.house_candidates[h_idx]
+                        .iter()
+                        .all(|&cand_idx| puzzle.coord(cand_idx).is_king_adjacent(n));
                     if blocked_by_all {
                         if state.cells[n_idx] == CellDomain::Tank {
                             return Err(());

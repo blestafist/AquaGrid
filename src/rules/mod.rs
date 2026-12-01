@@ -592,11 +592,11 @@ mod tests {
         let p = PuzzleDef::new(
             "pair-test",
             "Pair Test",
-            3,
-            3,
-            vec![1, 0, 1],
-            vec![1, 0, 1],
-            [Coord::new(1, 1), Coord::new(2, 2)],
+            4,
+            4,
+            vec![0, 2, 0, 0],
+            vec![1, 0, 1, 0],
+            [Coord::new(1, 1), Coord::new(3, 3)],
         );
         let mut board = BoardState::new(&p);
         board.set_cell(&p, Coord::new(0, 1), PlayerCell::Tank);
