@@ -146,6 +146,7 @@ impl AppRuntime {
                 parent_step_index: b.parent_step_index,
                 cursor: b.cursor,
                 total_steps: b.timeline.len(),
+                archived: b.archived,
                 steps: b
                     .timeline
                     .iter()
@@ -154,6 +155,11 @@ impl AppRuntime {
                         index: idx,
                         description: entry.description.clone(),
                         tanks_count: entry.board.all_tanks(&active.puzzle).len(),
+                        merged_from: entry
+                            .merges
+                            .iter()
+                            .map(|merge| merge.source_id.clone())
+                            .collect(),
                     })
                     .collect(),
             })
@@ -280,6 +286,8 @@ pub struct StepSummary {
     pub index: usize,
     pub description: String,
     pub tanks_count: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub merged_from: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -290,6 +298,7 @@ pub struct BranchSummary {
     pub parent_step_index: Option<usize>,
     pub cursor: usize,
     pub total_steps: usize,
+    pub archived: bool,
     pub steps: Vec<StepSummary>,
 }
 
@@ -359,6 +368,18 @@ struct ForkBranchReq {
 #[derive(Debug, Deserialize)]
 struct SwitchBranchReq {
     branch_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ArchiveBranchReq {
+    branch_id: String,
+    archived: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct ResetBranchReq {
+    branch_id: String,
+    step_index: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -458,10 +479,13 @@ fn operation_router() -> Router {
         .route("/api/modes", post(update_modes))
         .route("/api/branches/fork", post(fork_branch))
         .route("/api/branches/switch", post(switch_branch))
+        .route("/api/branches/archive", post(archive_branch))
+        .route("/api/branches/reset", post(reset_branch))
         .route("/api/branches/merge", post(merge_branch))
         .route("/api/branches/{id}", delete(delete_branch))
         .route("/api/checkpoints", post(create_checkpoint))
         .route("/api/checkpoints/{id}/restore", post(restore_checkpoint))
+        .route("/api/checkpoints/{id}/reset", post(reset_checkpoint))
         .route("/api/checkpoints/{id}", delete(delete_checkpoint))
         .route("/api/verify", post(verify_current_board))
         .route("/api/hint", post(hint_current_board))
@@ -627,13 +651,16 @@ async fn run_local(server: ServerState, req: LocalReq) -> Result<Response, ApiEr
         .into_response())
 }
 
-async fn serve_index() -> Html<&'static str> {
-    Html(INDEX_HTML)
+async fn serve_index() -> impl IntoResponse {
+    ([(header::CACHE_CONTROL, "no-store")], Html(INDEX_HTML))
 }
 
 async fn serve_css() -> Response {
     (
-        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        [
+            (header::CONTENT_TYPE, "text/css; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
         STYLES_CSS,
     )
         .into_response()
@@ -641,10 +668,13 @@ async fn serve_css() -> Response {
 
 fn serve_js(script: &'static str) -> Response {
     (
-        [(
-            header::CONTENT_TYPE,
-            "application/javascript; charset=utf-8",
-        )],
+        [
+            (
+                header::CONTENT_TYPE,
+                "application/javascript; charset=utf-8",
+            ),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
         script,
     )
         .into_response()
@@ -885,6 +915,28 @@ async fn delete_branch(
     Ok(Json(guard.build_view()?))
 }
 
+async fn archive_branch(
+    Extension(state): Extension<RequestState>,
+    Json(req): Json<ArchiveBranchReq>,
+) -> Result<Json<SessionView>, ApiError> {
+    let mut guard = lock_state(&state)?;
+    AppRuntime::active_session_mut(&mut guard.workspace)
+        .set_branch_archived(&req.branch_id, req.archived)
+        .map_err(ApiError::bad_request)?;
+    Ok(Json(guard.build_view()?))
+}
+
+async fn reset_branch(
+    Extension(state): Extension<RequestState>,
+    Json(req): Json<ResetBranchReq>,
+) -> Result<Json<SessionView>, ApiError> {
+    let mut guard = lock_state(&state)?;
+    AppRuntime::active_session_mut(&mut guard.workspace)
+        .reset_branch_to_step(&req.branch_id, req.step_index)
+        .map_err(ApiError::bad_request)?;
+    Ok(Json(guard.build_view()?))
+}
+
 async fn create_checkpoint(
     Extension(state): Extension<RequestState>,
     Json(req): Json<CreateCheckpointReq>,
@@ -902,6 +954,17 @@ async fn restore_checkpoint(
     let mut guard = lock_state(&state)?;
     AppRuntime::active_session_mut(&mut guard.workspace)
         .restore_checkpoint(&id, req.as_new_branch, req.branch_name)
+        .map_err(|e| ApiError(StatusCode::NOT_FOUND, e))?;
+    Ok(Json(guard.build_view()?))
+}
+
+async fn reset_checkpoint(
+    Extension(state): Extension<RequestState>,
+    Path(id): Path<String>,
+) -> Result<Json<SessionView>, ApiError> {
+    let mut guard = lock_state(&state)?;
+    AppRuntime::active_session_mut(&mut guard.workspace)
+        .reset_to_checkpoint(&id)
         .map_err(|e| ApiError(StatusCode::NOT_FOUND, e))?;
     Ok(Json(guard.build_view()?))
 }

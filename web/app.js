@@ -5,13 +5,6 @@
   const storage = window.aquaStorage;
   let localProgress = null;
   let requestQueue = Promise.resolve();
-  const toolHints = {
-    tank: "Select a cell to place or remove a tank.",
-    excluded: "Mark cells that cannot hold a tank.",
-    note: "Mark cells that might hold a tank.",
-    link: "Select a house, then select an adjacent cell.",
-    empty: "Select cells to clear their marks.",
-  };
 
   const state = {
     view: null,
@@ -23,6 +16,7 @@
     verifyOverlay: null, // { wrongTanks: Set, wrongExclusions: Set, wrongLinks: Set }
     hintCoord: null,
     snackbarTimer: null,
+    gitGraphRender: null,
     editor: {
       width: 6,
       height: 6,
@@ -60,6 +54,10 @@
     return Math.abs(a.row - b.row) + Math.abs(a.col - b.col) === 1;
   }
 
+  function branchColor(lane) {
+    return `var(--branch-${lane % 5})`;
+  }
+
   function showSnackbar(message) {
     const el = document.getElementById("snackbar");
     el.textContent = t(message);
@@ -91,18 +89,10 @@
     return ws;
   }
 
-  function cleanWorkspaceId(ws) {
-    const clean = String(ws || "")
-      .trim()
-      .replace(/[^a-zA-Z0-9_-]/g, "")
-      .slice(0, 48);
-    return clean;
-  }
-
   async function readResponse(resp) {
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      throw new Error(data.error || t("Request failed ({status})", { status: resp.status }));
+      throw new Error(t(data.error || "Request failed ({status})", { status: resp.status }));
     }
     return data;
   }
@@ -117,7 +107,13 @@
     const { data, workspace } = await readResponse(await fetch("/api/local", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ path, method, body: body === undefined ? null : JSON.parse(body), workspace_id: progress.id, workspace: progress.snapshot }),
+      body: JSON.stringify({
+        path,
+        method,
+        body: body === undefined ? null : JSON.parse(body),
+        workspace_id: progress.id,
+        workspace: progress.snapshot,
+      }),
       cache: "no-store",
     }));
     const view = data?.view || data;
@@ -171,7 +167,7 @@
     const v = state.view;
     if (!v) return;
 
-    renderTopBar(v);
+    renderLibrary(v);
     renderToolbar(v);
     renderMetaAndStatus(v);
     renderGrid(v);
@@ -179,36 +175,26 @@
     document.getElementById("llmPromptPreview").textContent = v.llm_prompt;
   }
 
-  function renderTopBar(v) {
+  function renderLibrary(v) {
     const list = document.getElementById("localPuzzlesList");
     list.replaceChildren();
+    const canDeleteSession = v.sessions.length > 1;
     for (const s of v.sessions) {
       const active = s.id === v.active_session_id;
-      const item = libraryEntry(s, `${s.width} × ${s.height} · ${s.tanks_placed}/${s.total_houses} · ${t(s.is_solved ? "Solved" : "In progress")}`);
+      const item = libraryEntry(
+        s,
+        `${s.width} × ${s.height} · ${s.tanks_placed}/${s.total_houses} · ${t(s.is_solved ? "Solved" : "In progress")}`
+      );
       item.classList.toggle("active", active);
-      item.lastElementChild.append(makeBtn(active ? "Resume" : "Open", "md-btn-tonal", () => selectPuzzle(s.id)));
+      const actions = item.lastElementChild;
+      actions.append(makeBtn(active ? "Resume" : "Open", "md-btn-tonal md-btn-sm", () => selectPuzzle(s.id)));
+      const delBtn = makeIconBtn("i-trash", "Delete puzzle", "danger-icon", () => deleteSession(s.id));
+      delBtn.disabled = !canDeleteSession;
+      actions.append(delBtn);
       list.append(item);
     }
-    document.getElementById("btnDeletePuzzle").disabled = v.sessions.length <= 1;
-    document.getElementById("workspaceName").textContent = `${t("Current workspace")}: ${v.workspace_id}`;
-    renderPresetsModal(v);
-  }
-
-  function renderPresetsModal(v) {
+    document.getElementById("btnDeletePuzzle").disabled = !canDeleteSession;
     renderCatalog(v);
-    const wList = document.getElementById("workspacesList");
-    storage.keys().then((ids) => {
-      if (state.view !== v) return;
-      wList.replaceChildren(...ids.filter((id) => id !== v.workspace_id).map((id) => {
-        const item = document.createElement("div");
-        item.className = "wt-item wt-top";
-        const label = document.createElement("span");
-        label.className = "wt-name";
-        label.textContent = id;
-        item.append(label, makeBtn("Switch", "md-btn-tonal md-btn-sm", () => switchWorkspace(id)));
-        return item;
-      }));
-    }).catch((err) => showSnackbar(err.message));
   }
 
   function libraryEntry(puzzle, description) {
@@ -230,14 +216,19 @@
       message.className = "muted-text";
       message.textContent = t(query ? "No puzzles match your search." : "No shared presets yet.");
       pList.append(message);
+      return;
     }
     for (const p of puzzles) {
       const badge = p.is_builtin ? t("Built-in") : t("Shared");
       const item = libraryEntry(p, `${p.width} × ${p.height} · ${t("Houses: {count}", { count: p.houses_count })} · ${badge}`);
-      item.lastElementChild.append(
-        makeBtn("Add & play", "md-btn-tonal", () => startPreset(p.id)),
-        makeBtn("Download puzzle", "md-btn-text", () => downloadPreset(p.id)),
+      const actions = item.lastElementChild;
+      actions.append(
+        makeBtn("Add & play", "md-btn-tonal md-btn-sm", () => startPreset(p.id)),
+        makeIconBtn("i-download", "Download puzzle", "", () => downloadPreset(p.id)),
       );
+      if (!p.is_builtin) {
+        actions.append(makeIconBtn("i-trash", "Delete preset", "danger-icon", () => deletePreset(p.id)));
+      }
       pList.append(item);
     }
   }
@@ -256,6 +247,17 @@
     }
   }
 
+  async function deleteSession(id) {
+    if (!state.view || state.view.sessions.length <= 1) return;
+    if (!window.confirm(t("Delete this puzzle and its saved progress?"))) return;
+    try {
+      applyView(await api(`/api/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }));
+      showSnackbar("Puzzle deleted");
+    } catch (err) {
+      showSnackbar(err.message);
+    }
+  }
+
   async function startPreset(presetId) {
     try {
       applyView(
@@ -265,7 +267,17 @@
         })
       );
       document.getElementById("modalPresets").close();
-      showSnackbar("Opened puzzle in your workspace");
+      showSnackbar("Opened puzzle in your library");
+    } catch (err) {
+      showSnackbar(err.message);
+    }
+  }
+
+  async function deletePreset(presetId) {
+    if (!window.confirm(t("Delete this preset from the public catalog?"))) return;
+    try {
+      applyView(await api(`/api/presets/${encodeURIComponent(presetId)}`, { method: "DELETE" }), false);
+      showSnackbar("Preset deleted");
     } catch (err) {
       showSnackbar(err.message);
     }
@@ -280,28 +292,12 @@
     }
   }
 
-  async function switchWorkspace(wsId) {
-    const id = cleanWorkspaceId(wsId);
-    if (!id) {
-      showSnackbar("Invalid workspace ID");
-      return;
-    }
-    try {
-      await openWorkspace(id);
-      document.getElementById("modalPresets").close();
-      showSnackbar(t("Switched to workspace {name}", { name: id }));
-    } catch (err) {
-      showSnackbar(err.message);
-    }
-  }
-
   function renderToolbar(v) {
     document.querySelectorAll(".seg-btn").forEach((btn) => {
       const active = btn.dataset.tool === state.tool;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-pressed", String(active));
     });
-    document.getElementById("boardHint").textContent = t(state.linkStart ? "Select an adjacent cell to finish the link, or press Escape to cancel." : toolHints[state.tool]);
     document.getElementById("btnUndo").disabled = !v?.can_undo;
     document.getElementById("btnRedo").disabled = !v?.can_redo;
   }
@@ -316,13 +312,10 @@
   function renderMetaAndStatus(v) {
     const totalTanks = v.row_tank_counts.reduce((a, b) => a + b, 0);
     document.getElementById("metaTitle").textContent = v.puzzle.title;
-    document.getElementById("metaSize").textContent = `${v.puzzle.width} × ${v.puzzle.height}`;
     document.getElementById("metaProgress").textContent = `${totalTanks} / ${v.puzzle.houses.length}`;
     const progress = document.getElementById("tankProgress");
     progress.max = v.puzzle.houses.length || 1;
     progress.value = totalTanks;
-    const activeBranch = v.branches.find((b) => b.id === v.active_branch_id);
-    document.getElementById("metaBranch").textContent = `${t("Branch")}: ${activeBranch ? activeBranch.name : "main"}`;
 
     if (v.is_solved) {
       showStatusBanner("success", "Solved! Every house is paired 1-to-1 and all clues & spacing rules match.");
@@ -347,8 +340,11 @@
     const focused = gridEl.contains(document.activeElement) ? document.activeElement.dataset.position : null;
     const previousPosition = gridEl.querySelector('[tabindex="0"]')?.dataset.position;
     const scroll = gridEl.closest(".puzzle-scroll");
+    const maxDim = Math.max(width, height);
+    const cellMax = maxDim <= 7 ? "76px" : maxDim <= 11 ? "66px" : maxDim <= 16 ? "50px" : "40px";
     scroll.style.setProperty("--board-cols", width + 1);
-    scroll.style.setProperty("--cell-max", width > 15 || height > 15 ? "37px" : "46px");
+    scroll.style.setProperty("--board-rows", height + 1);
+    scroll.style.setProperty("--cell-max", cellMax);
     gridEl.style.gridTemplateColumns = `repeat(${width + 1}, var(--cell-size))`;
     gridEl.innerHTML = "";
 
@@ -380,19 +376,16 @@
       return clue;
     }
 
-    // Corner cell
     const corner = document.createElement("div");
     corner.className = "clue-cell corner";
     gridEl.appendChild(corner);
 
-    // Top column clues
     for (let c = 0; c < width; c++) {
       const clue = makeClue(-1, c, v.puzzle.col_clues[c], v.col_tank_counts[c], v.board.crossed_cols[c], conflictCols.has(c), `${t("Column")} ${c + 1}`);
       clue.addEventListener("click", () => sendAction({ type: "toggle_col_crossed", col: c }));
       gridEl.appendChild(clue);
     }
 
-    // Rows
     for (let r = 0; r < height; r++) {
       const rowClue = makeClue(r, -1, v.puzzle.row_clues[r], v.row_tank_counts[r], v.board.crossed_rows[r], conflictRows.has(r), `${t("Row")} ${r + 1}`);
       rowClue.addEventListener("click", () => sendAction({ type: "toggle_row_crossed", row: r }));
@@ -424,10 +417,7 @@
           cell.innerHTML = `<div class="cell-glyph"><span class="note-glyph">✓</span></div>`;
         }
 
-        if (
-          state.hoverCoord &&
-          (state.hoverCoord.row === r || state.hoverCoord.col === c)
-        ) {
+        if (state.hoverCoord && (state.hoverCoord.row === r || state.hoverCoord.col === c)) {
           cell.classList.add("hover-guide");
         }
         if (conflictCells.has(k)) cell.classList.add("conflict-cell");
@@ -504,7 +494,10 @@
   }
 
   function renderSidebar(v) {
-    document.getElementById("mergeFeedback").textContent = "";
+    const mergeFeedback = document.getElementById("mergeFeedback");
+    mergeFeedback.textContent = "";
+    mergeFeedback.classList.add("hidden");
+
     document.getElementById("toggleConflict").checked = v.conflict_mode;
     document.getElementById("toggleLazy").checked = v.lazy_mode;
 
@@ -513,112 +506,480 @@
       conflictBox.classList.remove("hidden");
       const listHtml = v.conflicts.messages
         .slice(0, 6)
-        .map((m) => `<li>${escapeHtml(m)}</li>`)
+        .map((m) => `<li>${escapeHtml(t(m))}</li>`)
         .join("");
-      const extra = v.conflicts.messages.length > 6 ? `<li>…and ${v.conflicts.messages.length - 6} more</li>` : "";
+      const extra = v.conflicts.messages.length > 6
+        ? `<li>${escapeHtml(t("…and {count} more", { count: v.conflicts.messages.length - 6 }))}</li>`
+        : "";
       conflictBox.innerHTML = `<strong>${t("Conflicts: {count}", { count: v.conflicts.messages.length })}</strong><ul>${listHtml}${extra}</ul>`;
     } else {
       conflictBox.classList.add("hidden");
       conflictBox.innerHTML = "";
     }
 
-    const activeBranch = v.branches.find((b) => b.id === v.active_branch_id);
-    document.getElementById("stepBadge").textContent = activeBranch
-      ? t("Step {current} / {total}", { current: activeBranch.cursor, total: activeBranch.total_steps - 1 })
-      : t("Step 0");
-
-    // Branches list
-    const bList = document.getElementById("branchesList");
-    bList.innerHTML = "";
-    for (const b of v.branches) {
-      const item = document.createElement("div");
-      item.className = "wt-item" + (b.id === v.active_branch_id ? " active" : "");
-
-      const parentInfo = b.parent_branch_id
-        ? ` · from ${findBranchName(v, b.parent_branch_id)} @ ${b.parent_step_index}`
-        : "";
-      item.innerHTML = `
-        <div class="wt-top">
-          <span class="wt-name">${escapeHtml(b.name)}</span>
-          <span class="wt-meta">${t("Step {current} / {total}", { current: b.cursor, total: b.total_steps - 1 })}${escapeHtml(parentInfo)}</span>
-        </div>
-        <div class="wt-actions"></div>
-      `;
-      const actions = item.querySelector(".wt-actions");
-
-      if (b.id !== v.active_branch_id) {
-        const swBtn = makeBtn("Switch", "md-btn-tonal md-btn-sm", () => switchBranch(b.id));
-        actions.appendChild(swBtn);
-      } else {
-        const curBadge = document.createElement("span");
-        curBadge.className = "md-chip";
-        curBadge.textContent = t("Active branch");
-        actions.appendChild(curBadge);
-      }
-
-      if (b.id !== "main" && v.branches.length > 1) {
-        if (v.branches.some((branch) => branch.id === "main")) {
-          actions.append(makeBtn("Merge into main", "md-btn-outlined md-btn-sm", () => mergeBranch(b)));
-        }
-        const delBtn = makeBtn("Delete", "md-btn-text md-btn-sm", () => deleteBranch(b.id));
-        actions.appendChild(delBtn);
-      }
-      bList.appendChild(item);
-    }
-
-    // Checkpoints list
-    const cpList = document.getElementById("checkpointsList");
-    cpList.innerHTML = "";
-    if (v.checkpoints.length === 0) {
-      cpList.innerHTML = `<div class="muted-text">${t("No checkpoints yet. Save one before trying a guess.")}</div>`;
-    } else {
-      for (const cp of v.checkpoints) {
-        const item = document.createElement("div");
-        item.className = "wt-item";
-        item.innerHTML = `
-          <div class="wt-top">
-            <span class="wt-name">${escapeHtml(cp.name)}</span>
-            <span class="wt-meta">${escapeHtml(findBranchName(v, cp.branch_id))} @ ${cp.step_index} · ${cp.tanks_count} tanks</span>
-          </div>
-          <div class="wt-actions"></div>
-        `;
-        const actions = item.querySelector(".wt-actions");
-        actions.appendChild(
-          makeBtn("Rollback", "md-btn-tonal md-btn-sm", () => restoreCheckpoint(cp.id, false))
-        );
-        actions.appendChild(
-          makeBtn("Fork Worktree", "md-btn-outlined md-btn-sm", () => restoreCheckpoint(cp.id, true))
-        );
-        actions.appendChild(
-          makeBtn("Delete", "md-btn-text md-btn-sm", () => deleteCheckpoint(cp.id))
-        );
-        cpList.appendChild(item);
-      }
-    }
-
-    // Timeline list
-    const tl = document.getElementById("timelineList");
-    tl.innerHTML = "";
-    if (activeBranch) {
-      for (const step of activeBranch.steps) {
-        const row = document.createElement("button");
-        row.className = "step-row" + (step.index === activeBranch.cursor ? " current" : "");
-        row.innerHTML = `<span>#${step.index} ${escapeHtml(step.description)}</span><span>${step.tanks_count}t</span>`;
-        row.addEventListener("click", () => jumpToStep(step.index));
-        tl.appendChild(row);
-      }
-    }
+    renderGitBranches(v);
   }
 
-  function findBranchName(v, id) {
-    const b = v.branches.find((x) => x.id === id);
-    return b ? b.name : id;
+  function renderGitBranches(v) {
+    const laneById = new Map();
+    const branchById = new Map();
+    const sorted = [...v.branches].sort((a, b) => (a.id === "main" ? -1 : b.id === "main" ? 1 : 0));
+    sorted.forEach((b, idx) => {
+      laneById.set(b.id, idx);
+      branchById.set(b.id, b);
+    });
+
+    // Branch selector pills (active/unarchived only)
+    const pillsEl = document.getElementById("branchPills");
+    pillsEl.replaceChildren();
+    const archivedList = [];
+    for (const b of sorted) {
+      const lane = laneById.get(b.id) ?? 0;
+      if (b.archived) {
+        archivedList.push({ branch: b, lane });
+        continue;
+      }
+      const pill = document.createElement("div");
+      pill.className = "branch-pill" + (b.id === v.active_branch_id ? " active" : "");
+      pill.setAttribute("role", "listitem");
+
+      const switchBtn = document.createElement("button");
+      switchBtn.type = "button";
+      switchBtn.className = "branch-pill-switch";
+      switchBtn.title = t("Switch branch");
+      const dot = document.createElement("span");
+      dot.className = "branch-dot";
+      dot.style.background = branchColor(lane);
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = b.name;
+      switchBtn.append(dot, nameSpan);
+      switchBtn.addEventListener("click", () => {
+        if (b.id !== v.active_branch_id) switchBranch(b.id);
+      });
+      pill.append(switchBtn);
+
+      if (b.id !== "main" && v.branches.length > 1) {
+        if (branchById.has("main")) {
+          const mergeBtn = document.createElement("button");
+          mergeBtn.type = "button";
+          mergeBtn.className = "branch-pill-action";
+          mergeBtn.title = t("Merge into main");
+          mergeBtn.setAttribute("aria-label", t("Merge into main"));
+          mergeBtn.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-merge"/></svg>`;
+          mergeBtn.addEventListener("click", () => mergeBranch(b));
+          pill.append(mergeBtn);
+        }
+        const archBtn = document.createElement("button");
+        archBtn.type = "button";
+        archBtn.className = "branch-pill-action";
+        archBtn.title = t("Archive branch");
+        archBtn.setAttribute("aria-label", t("Archive branch"));
+        archBtn.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-archive"/></svg>`;
+        archBtn.addEventListener("click", () => archiveBranch(b, true));
+        pill.append(archBtn);
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "branch-pill-action";
+        delBtn.title = t("Delete branch");
+        delBtn.setAttribute("aria-label", t("Delete branch"));
+        delBtn.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>`;
+        delBtn.addEventListener("click", () => deleteBranch(b));
+        pill.append(delBtn);
+      }
+
+      pillsEl.append(pill);
+    }
+
+    // Archived branches drawer
+    const archivedEl = document.getElementById("archivedBranches");
+    archivedEl.replaceChildren();
+    if (archivedList.length === 0) {
+      archivedEl.classList.add("hidden");
+    } else {
+      archivedEl.classList.remove("hidden");
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = t("Archived ({count})", { count: archivedList.length });
+      const list = document.createElement("div");
+      list.className = "archived-list";
+      for (const { branch: b, lane } of archivedList) {
+        const row = document.createElement("div");
+        row.className = "archived-row";
+
+        const label = document.createElement("span");
+        label.className = "archived-row-name";
+        const dot = document.createElement("span");
+        dot.className = "branch-dot";
+        dot.style.background = branchColor(lane);
+        const text = document.createElement("span");
+        text.textContent = b.name;
+        label.append(dot, text);
+
+        const actions = document.createElement("div");
+        actions.className = "git-row-actions";
+        const restoreBtn = makeIconBtn("i-unarchive", "Restore branch", "", () => archiveBranch(b, false));
+        const delBtn = makeIconBtn("i-trash", "Delete branch", "danger-icon", () => deleteBranch(b));
+        actions.append(restoreBtn, delBtn);
+
+        row.append(label, actions);
+        list.append(row);
+      }
+      details.append(summary, list);
+      archivedEl.append(details);
+    }
+
+    // Group checkpoints by (branch_id, step_index)
+    const checkpointsByStep = new Map();
+    const orphanedCheckpoints = [];
+    for (const cp of v.checkpoints) {
+      const b = branchById.get(cp.branch_id);
+      if (b && cp.step_index < b.steps.length) {
+        const key = `${cp.branch_id}:${cp.step_index}`;
+        if (!checkpointsByStep.has(key)) checkpointsByStep.set(key, []);
+        checkpointsByStep.get(key).push(cp);
+      } else {
+        orphanedCheckpoints.push(cp);
+      }
+    }
+
+    // Map child branches to their fork point (parent_branch_id, parent_step_index)
+    const childrenByParentStep = new Map();
+    const rootBranches = [];
+    for (const b of sorted) {
+      if (b.parent_branch_id && b.parent_step_index != null && branchById.has(b.parent_branch_id)) {
+        const pBranch = branchById.get(b.parent_branch_id);
+        if (b.parent_step_index < pBranch.steps.length) {
+          const key = `${b.parent_branch_id}:${b.parent_step_index}`;
+          if (!childrenByParentStep.has(key)) childrenByParentStep.set(key, []);
+          childrenByParentStep.get(key).push(b);
+          continue;
+        }
+      }
+      rootBranches.push(b);
+    }
+
+    // Topological newest-first row list
+    const rows = [];
+    const visited = new Set();
+    function emitBranch(branch) {
+      if (visited.has(branch.id)) return;
+      visited.add(branch.id);
+      const lane = laneById.get(branch.id) ?? 0;
+      for (let i = branch.steps.length - 1; i >= 0; i--) {
+        const children = childrenByParentStep.get(`${branch.id}:${i}`) || [];
+        for (const child of children) emitBranch(child);
+        rows.push({ branch, step: branch.steps[i], lane });
+      }
+    }
+
+    // Emit orphaned roots first, then main last so main forms the steady left rail
+    for (const b of rootBranches) {
+      if (b.id !== "main") emitBranch(b);
+    }
+    if (branchById.has("main")) emitBranch(branchById.get("main"));
+    for (const b of sorted) emitBranch(b);
+
+    const graphEl = document.getElementById("gitGraph");
+    graphEl.replaceChildren();
+
+    const inner = document.createElement("div");
+    inner.className = "git-graph-inner";
+
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.classList.add("git-graph-svg");
+    svg.setAttribute("aria-hidden", "true");
+
+    const listEl = document.createElement("div");
+    listEl.className = "git-commit-list";
+
+    const laneCount = Math.max(1, sorted.length);
+    const stepX = laneCount > 4 ? 14 : 18;
+    const graphPad = 20 + laneCount * stepX;
+
+    for (const entry of rows) {
+      const { branch, step, lane } = entry;
+      const isHead = branch.id === v.active_branch_id && step.index === branch.cursor;
+      const isTip = step.index === branch.steps.length - 1;
+      const cps = checkpointsByStep.get(`${branch.id}:${step.index}`) || [];
+
+      const rowEl = document.createElement("div");
+      rowEl.className = "git-commit-row" + (isHead ? " is-head" : "") + (branch.archived ? " is-archived" : "");
+      rowEl.dataset.branchId = branch.id;
+      rowEl.dataset.stepIndex = String(step.index);
+      rowEl.dataset.lane = String(lane);
+      rowEl.style.setProperty("--graph-pad", `${graphPad}px`);
+
+      const commitBtn = document.createElement("button");
+      commitBtn.type = "button";
+      commitBtn.className = "git-commit-btn";
+      commitBtn.addEventListener("click", () => checkoutStep(branch.id, step.index));
+
+      const mainLine = document.createElement("div");
+      mainLine.className = "git-commit-main";
+
+      const desc = document.createElement("span");
+      desc.className = "git-commit-desc";
+      desc.textContent = t(step.description);
+      mainLine.append(desc);
+
+      if (isHead) {
+        const headTag = document.createElement("span");
+        headTag.className = "git-tag git-tag-head";
+        headTag.textContent = t("HEAD");
+        mainLine.append(headTag);
+      }
+
+      if (isTip) {
+        const branchTag = document.createElement("span");
+        branchTag.className = "git-tag git-tag-branch";
+        branchTag.textContent = branch.name;
+        mainLine.append(branchTag);
+
+        if (branch.archived) {
+          const archTag = document.createElement("span");
+          archTag.className = "git-tag git-tag-archived";
+          archTag.textContent = t("Archived");
+          mainLine.append(archTag);
+        }
+      }
+
+      for (const cp of cps) {
+        const cpTag = document.createElement("span");
+        cpTag.className = "git-tag git-tag-cp";
+        cpTag.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg><span></span>`;
+        cpTag.querySelector("span").textContent = cp.name;
+        mainLine.append(cpTag);
+      }
+
+      commitBtn.append(mainLine);
+
+      const rowActions = document.createElement("div");
+      rowActions.className = "git-row-actions";
+
+      const forkBtn = document.createElement("button");
+      forkBtn.type = "button";
+      forkBtn.className = "git-mini-btn";
+      forkBtn.title = t("Fork from this step");
+      forkBtn.setAttribute("aria-label", t("Fork from this step"));
+      forkBtn.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-branch"/></svg>`;
+      forkBtn.addEventListener("click", () => forkFromStep(branch.id, step.index));
+      rowActions.append(forkBtn);
+
+      if (step.index < branch.steps.length - 1) {
+        const resetBtn = document.createElement("button");
+        resetBtn.type = "button";
+        resetBtn.className = "git-mini-btn danger-mini";
+        resetBtn.title = t("Reset branch to here");
+        resetBtn.setAttribute("aria-label", t("Reset branch to here"));
+        resetBtn.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg>`;
+        resetBtn.addEventListener("click", () => {
+          if (cps.length > 0) resetToCheckpoint(cps[0].id, branch.name);
+          else resetBranchToStep(branch, step.index);
+        });
+        rowActions.append(resetBtn);
+      }
+
+      for (const cp of cps) {
+        const delCpBtn = document.createElement("button");
+        delCpBtn.type = "button";
+        delCpBtn.className = "git-mini-btn";
+        delCpBtn.title = `${t("Delete checkpoint")}: ${cp.name}`;
+        delCpBtn.setAttribute("aria-label", `${t("Delete checkpoint")}: ${cp.name}`);
+        delCpBtn.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>`;
+        delCpBtn.addEventListener("click", () => deleteCheckpoint(cp.id));
+        rowActions.append(delCpBtn);
+      }
+
+      rowEl.append(commitBtn, rowActions);
+      listEl.append(rowEl);
+    }
+
+    if (orphanedCheckpoints.length > 0) {
+      const orphanTitle = document.createElement("div");
+      orphanTitle.className = "muted-text";
+      orphanTitle.style.padding = "8px 8px 4px";
+      orphanTitle.textContent = t("Orphaned checkpoints");
+      listEl.append(orphanTitle);
+
+      for (const cp of orphanedCheckpoints) {
+        const rowEl = document.createElement("div");
+        rowEl.className = "git-commit-row";
+        rowEl.style.setProperty("--graph-pad", "10px");
+
+        const info = document.createElement("div");
+        info.className = "git-commit-btn";
+        info.innerHTML = `<div class="git-commit-main"><span class="git-tag git-tag-cp"><svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg><span></span></span></div>`;
+        info.querySelector("span span").textContent = cp.name;
+        info.addEventListener("click", () => restoreCheckpoint(cp.id, false));
+
+        const actions = document.createElement("div");
+        actions.className = "git-row-actions";
+        const forkCp = document.createElement("button");
+        forkCp.type = "button";
+        forkCp.className = "git-mini-btn";
+        forkCp.title = t("Fork branch");
+        forkCp.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-branch"/></svg>`;
+        forkCp.addEventListener("click", () => restoreCheckpoint(cp.id, true));
+
+        const delCp = document.createElement("button");
+        delCp.type = "button";
+        delCp.className = "git-mini-btn";
+        delCp.title = t("Delete checkpoint");
+        delCp.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>`;
+        delCp.addEventListener("click", () => deleteCheckpoint(cp.id));
+
+        actions.append(forkCp, delCp);
+        rowEl.append(info, actions);
+        listEl.append(rowEl);
+      }
+    }
+
+    inner.append(svg, listEl);
+    graphEl.append(inner);
+
+    state.gitGraphRender = () => drawGitGraphSvg(v, inner, svg, listEl, sorted, laneById, branchById, checkpointsByStep, stepX);
+    state.gitGraphRender();
+    requestAnimationFrame(() => {
+      if (state.view === v && state.gitGraphRender) state.gitGraphRender();
+    });
+  }
+
+  function drawGitGraphSvg(v, inner, svg, listEl, sortedBranches, laneById, branchById, checkpointsByStep, stepX) {
+    const height = listEl.offsetHeight || 44;
+    const width = inner.clientWidth || 300;
+    svg.setAttribute("width", width);
+    svg.setAttribute("height", height);
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    svg.innerHTML = "";
+
+    const coords = new Map();
+    for (const rowEl of listEl.querySelectorAll(".git-commit-row[data-branch-id]")) {
+      const bId = rowEl.dataset.branchId;
+      const stepIdx = Number(rowEl.dataset.stepIndex);
+      const lane = Number(rowEl.dataset.lane);
+      const x = 14 + lane * stepX;
+      const y = rowEl.offsetTop + rowEl.offsetHeight / 2;
+      coords.set(`${bId}:${stepIdx}`, { x, y });
+    }
+
+    const ns = "http://www.w3.org/2000/svg";
+    const mkPath = (d, color, dashed = false) => {
+      const p = document.createElementNS(ns, "path");
+      p.setAttribute("d", d);
+      p.setAttribute("fill", "none");
+      p.setAttribute("stroke", color);
+      p.setAttribute("stroke-width", "2.4");
+      p.setAttribute("stroke-linecap", "round");
+      if (dashed) {
+        p.setAttribute("stroke-dasharray", "3 4");
+        p.setAttribute("opacity", "0.5");
+      }
+      svg.append(p);
+    };
+
+    // 1. Fork curves from parent commit to child step 0
+    for (const b of sortedBranches) {
+      if (!b.parent_branch_id || b.parent_step_index == null || !branchById.has(b.parent_branch_id)) continue;
+      const pBranch = branchById.get(b.parent_branch_id);
+      if (b.parent_step_index >= pBranch.steps.length) continue;
+      const parentPt = coords.get(`${b.parent_branch_id}:${b.parent_step_index}`);
+      const childPt = coords.get(`${b.id}:0`);
+      if (!parentPt || !childPt) continue;
+      const lane = laneById.get(b.id) ?? 0;
+      const midY = (parentPt.y + childPt.y) / 2;
+      mkPath(
+        `M ${parentPt.x} ${parentPt.y} C ${parentPt.x} ${midY}, ${childPt.x} ${midY}, ${childPt.x} ${childPt.y}`,
+        branchColor(lane)
+      );
+    }
+
+    // 2. Merge curves from merged source branch tip into merge commit
+    for (const b of sortedBranches) {
+      for (const step of b.steps) {
+        if (!Array.isArray(step.merged_from) || step.merged_from.length === 0) continue;
+        const targetPt = coords.get(`${b.id}:${step.index}`);
+        if (!targetPt) continue;
+        for (const srcId of step.merged_from) {
+          const srcBranch = branchById.get(srcId);
+          if (!srcBranch || srcBranch.steps.length === 0) continue;
+          const srcPt = coords.get(`${srcId}:${srcBranch.steps.length - 1}`);
+          if (!srcPt) continue;
+          const srcLane = laneById.get(srcId) ?? 0;
+          const midY = (srcPt.y + targetPt.y) / 2;
+          mkPath(
+            `M ${srcPt.x} ${srcPt.y} C ${srcPt.x} ${midY}, ${targetPt.x} ${midY}, ${targetPt.x} ${targetPt.y}`,
+            branchColor(srcLane),
+            true
+          );
+        }
+      }
+    }
+
+    // 3. Vertical rails per branch
+    for (const b of sortedBranches) {
+      const lane = laneById.get(b.id) ?? 0;
+      const color = branchColor(lane);
+      for (let i = 0; i + 1 < b.steps.length; i++) {
+        const a = coords.get(`${b.id}:${i}`);
+        const c = coords.get(`${b.id}:${i + 1}`);
+        if (!a || !c) continue;
+        mkPath(`M ${a.x} ${a.y} L ${c.x} ${c.y}`, color, i >= b.cursor);
+      }
+    }
+
+    // 4. Commit dots
+    for (const b of sortedBranches) {
+      const lane = laneById.get(b.id) ?? 0;
+      const color = branchColor(lane);
+      for (const step of b.steps) {
+        const pt = coords.get(`${b.id}:${step.index}`);
+        if (!pt) continue;
+        const isHead = b.id === v.active_branch_id && step.index === b.cursor;
+        const hasCp = checkpointsByStep.has(`${b.id}:${step.index}`);
+        const isRedo = step.index > b.cursor;
+
+        if (isHead || hasCp) {
+          const halo = document.createElementNS(ns, "circle");
+          halo.setAttribute("cx", pt.x);
+          halo.setAttribute("cy", pt.y);
+          halo.setAttribute("r", isHead ? "7.5" : "6.5");
+          halo.setAttribute("fill", "var(--md-surface-container)");
+          halo.setAttribute("stroke", color);
+          halo.setAttribute("stroke-width", "1.8");
+          svg.append(halo);
+        }
+
+        const dot = document.createElementNS(ns, "circle");
+        dot.setAttribute("cx", pt.x);
+        dot.setAttribute("cy", pt.y);
+        dot.setAttribute("r", isHead ? "4.6" : "3.8");
+        dot.setAttribute("fill", isRedo ? "var(--md-surface-container)" : color);
+        if (isRedo) {
+          dot.setAttribute("stroke", color);
+          dot.setAttribute("stroke-width", "2");
+        }
+        svg.append(dot);
+      }
+    }
   }
 
   function makeBtn(label, cls, onClick) {
     const btn = document.createElement("button");
+    btn.type = "button";
     btn.className = `md-btn ${cls}`;
     btn.textContent = t(label);
+    btn.addEventListener("click", onClick);
+    return btn;
+  }
+
+  function makeIconBtn(iconId, label, extraCls, onClick) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `md-icon-btn md-icon-btn-sm ${extraCls}`.trim();
+    btn.title = t(label);
+    btn.setAttribute("aria-label", t(label));
+    btn.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#${iconId}"/></svg>`;
     btn.addEventListener("click", onClick);
     return btn;
   }
@@ -684,6 +1045,46 @@
     }
   }
 
+  async function checkoutStep(branchId, stepIndex) {
+    try {
+      if (state.view?.active_branch_id !== branchId) {
+        const switched = await api("/api/branches/switch", {
+          method: "POST",
+          body: JSON.stringify({ branch_id: branchId }),
+        });
+        const target = switched.branches.find((b) => b.id === branchId);
+        if (!target || target.cursor === stepIndex) {
+          applyView(switched);
+          return;
+        }
+      }
+      await jumpToStep(stepIndex);
+    } catch (err) {
+      showSnackbar(err.message);
+    }
+  }
+
+  async function forkFromStep(branchId, stepIndex) {
+    const nameEl = document.getElementById("inputCheckpointName");
+    try {
+      applyView(
+        await api("/api/branches/fork", {
+          method: "POST",
+          body: JSON.stringify({
+            name: nameEl.value.trim() || null,
+            from_branch_id: branchId,
+            from_step: stepIndex,
+          }),
+        }),
+        false
+      );
+      nameEl.value = "";
+      showSnackbar("Forked new branch");
+    } catch (err) {
+      showSnackbar(err.message);
+    }
+  }
+
   async function switchBranch(branchId) {
     try {
       applyView(
@@ -697,10 +1098,50 @@
     }
   }
 
-  async function deleteBranch(branchId) {
+  async function archiveBranch(branch, archived) {
     try {
-      applyView(await api(`/api/branches/${encodeURIComponent(branchId)}`, { method: "DELETE" }));
-      showSnackbar("Worktree deleted");
+      applyView(
+        await api("/api/branches/archive", {
+          method: "POST",
+          body: JSON.stringify({ branch_id: branch.id, archived }),
+        })
+      );
+      showSnackbar(archived ? "Branch archived" : "Branch restored");
+    } catch (err) {
+      showSnackbar(err.message);
+    }
+  }
+
+  async function resetBranchToStep(branch, stepIndex) {
+    if (!window.confirm(t("Reset branch {name} to this point and erase all later moves?", { name: branch.name }))) return;
+    try {
+      applyView(
+        await api("/api/branches/reset", {
+          method: "POST",
+          body: JSON.stringify({ branch_id: branch.id, step_index: stepIndex }),
+        })
+      );
+      showSnackbar("Branch history reset to step");
+    } catch (err) {
+      showSnackbar(err.message);
+    }
+  }
+
+  async function resetToCheckpoint(id, branchName) {
+    if (!window.confirm(t("Reset branch {name} to this point and erase all later moves?", { name: branchName }))) return;
+    try {
+      applyView(await api(`/api/checkpoints/${encodeURIComponent(id)}/reset`, { method: "POST" }));
+      showSnackbar("Branch history reset to checkpoint");
+    } catch (err) {
+      showSnackbar(err.message);
+    }
+  }
+
+  async function deleteBranch(branch) {
+    if (!window.confirm(t("Delete branch {name}?", { name: branch.name }))) return;
+    try {
+      applyView(await api(`/api/branches/${encodeURIComponent(branch.id)}`, { method: "DELETE" }));
+      showSnackbar("Branch deleted");
     } catch (err) {
       showSnackbar(err.message);
     }
@@ -715,9 +1156,9 @@
       }));
       showSnackbar(t("Merged {name} into main.", { name: branch.name }));
     } catch (err) {
-      const cell = /^Merge conflict at row (\d+), column (\d+)\./.exec(err.message);
-      const message = cell ? t("Both branches changed row {row}, column {col} differently. Nothing was merged.", { row: cell[1], col: cell[2] }) : t(err.message);
-      document.getElementById("mergeFeedback").textContent = message;
+      const feedback = document.getElementById("mergeFeedback");
+      feedback.textContent = t(err.message);
+      feedback.classList.remove("hidden");
     }
   }
 
@@ -735,7 +1176,7 @@
       );
       if (asNewBranch) {
         document.getElementById("inputCheckpointName").value = "";
-        showSnackbar("Forked new worktree from checkpoint");
+        showSnackbar("Forked new branch");
       } else {
         showSnackbar("Rolled back to checkpoint");
       }
@@ -828,7 +1269,6 @@
       const isHouse = houses.has(keyOf(r, c));
       const mark = getCellMark(v, r, c);
 
-      // Right click -> fast drag-paint Excluded / Empty
       if (e.button === 2) {
         if (isHouse) return;
         const targetMark = mark === "excluded" ? "empty" : "excluded";
@@ -844,7 +1284,6 @@
         return;
       }
 
-      // Link drag from House or Tank
       if (state.tool === "link" || isHouse) {
         if (isHouse || mark === "tank") {
           state.linkDragSource = { row: r, col: c, isHouse };
@@ -859,7 +1298,6 @@
         return;
       }
 
-      // Drag-paint tools: excluded, note, empty
       let targetMark = state.tool;
       if (state.tool === "excluded" && mark === "excluded") targetMark = "empty";
       if (state.tool === "note" && mark === "note") targetMark = "empty";
@@ -873,11 +1311,7 @@
       const r = Number(cellEl.dataset.row);
       const c = Number(cellEl.dataset.col);
 
-      if (
-        !state.hoverCoord ||
-        state.hoverCoord.row !== r ||
-        state.hoverCoord.col !== c
-      ) {
+      if (!state.hoverCoord || state.hoverCoord.row !== r || state.hoverCoord.col !== c) {
         state.hoverCoord = { row: r, col: c };
         updateHoverGuide(r, c);
       }
@@ -921,6 +1355,7 @@
         renderToolbar(state.view);
       }
     });
+
     window.addEventListener("pointercancel", () => {
       if (!state.dragPaint && !state.linkDragSource) return;
       state.dragPaint = state.linkDragSource = null;
@@ -953,7 +1388,7 @@
   function renderEditorGrid() {
     const ed = state.editor;
     const grid = document.getElementById("editorGrid");
-    grid.style.gridTemplateColumns = `repeat(${ed.width + 1}, 40px)`;
+    grid.style.gridTemplateColumns = `repeat(${ed.width + 1}, 44px)`;
     grid.innerHTML = "";
 
     const corner = document.createElement("div");
@@ -1015,50 +1450,63 @@
     chip.classList.toggle("md-chip-primary", rSum === cSum && rSum === hCount && hCount > 0);
   }
 
-  function setupControls() {
-    // Segmented tool buttons
-    document.querySelectorAll(".seg-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        chooseTool(btn.dataset.tool);
+  function setupTabGroup(tabButtons) {
+    for (const button of tabButtons) {
+      button.addEventListener("click", () => {
+        for (const item of tabButtons) {
+          const selected = item === button;
+          item.setAttribute("aria-selected", String(selected));
+          document.getElementById(item.getAttribute("aria-controls")).classList.toggle("hidden", !selected);
+        }
       });
+    }
+  }
+
+  function syncThemeButtonLabel(theme) {
+    const btn = document.getElementById("btnThemeToggle");
+    const isDark = theme === "dark";
+    const label = t(isDark ? "Light theme" : "Dark theme");
+    btn.setAttribute("aria-pressed", String(isDark));
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+  }
+
+  function setupControls() {
+    document.querySelectorAll(".seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => chooseTool(btn.dataset.tool));
     });
 
-    document.getElementById("btnDeletePuzzle").addEventListener("click", async () => {
-      if (!state.view || !window.confirm(t("Delete this puzzle and its saved progress?"))) return;
-      try {
-        applyView(
-          await api(`/api/sessions/${encodeURIComponent(state.view.active_session_id)}`, {
-            method: "DELETE",
-          })
-        );
-        showSnackbar("Puzzle deleted");
-      } catch (err) {
-        showSnackbar(err.message);
-      }
+    document.getElementById("btnDeletePuzzle").addEventListener("click", () => {
+      if (state.view) deleteSession(state.view.active_session_id);
     });
 
     document.getElementById("btnThemeToggle").addEventListener("click", () => {
       const root = document.documentElement;
       const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      root.classList.add("theme-switching");
       root.setAttribute("data-theme", next);
       localStorage.setItem("aquagrid_theme", next);
-      document.getElementById("btnThemeToggle").setAttribute("aria-pressed", String(next === "dark"));
+      syncThemeButtonLabel(next);
+      void root.offsetHeight;
+      requestAnimationFrame(() => root.classList.remove("theme-switching"));
     });
 
     const savedTheme = localStorage.getItem("aquagrid_theme");
     if (savedTheme === "dark" || savedTheme === "light") {
       document.documentElement.setAttribute("data-theme", savedTheme);
     }
-    document.getElementById("btnThemeToggle").setAttribute("aria-pressed", String(savedTheme === "dark"));
 
     const languageSelect = document.getElementById("languageSelect");
     const supported = Array.from(languageSelect.options, (option) => option.value);
     const preferred = [localStorage.getItem("aquagrid_language"), ...navigator.languages.map((locale) => locale.split("-")[0])];
     languageSelect.value = preferred.find((language) => supported.includes(language)) || "en";
     applyLanguage(languageSelect.value);
+    syncThemeButtonLabel(document.documentElement.getAttribute("data-theme"));
+
     languageSelect.addEventListener("change", () => {
       applyLanguage(languageSelect.value);
       localStorage.setItem("aquagrid_language", languageSelect.value);
+      syncThemeButtonLabel(document.documentElement.getAttribute("data-theme"));
       hideStatusBanner();
       renderAll();
     });
@@ -1068,7 +1516,7 @@
     options.addEventListener("beforetoggle", (e) => {
       if (e.newState !== "open") return;
       const anchor = optionsButton.getBoundingClientRect();
-      options.style.top = `${Math.max(8, Math.min(anchor.bottom + 8, window.innerHeight - 206))}px`;
+      options.style.top = `${Math.max(8, Math.min(anchor.bottom + 8, window.innerHeight - 170))}px`;
       options.style.right = `${Math.max(8, document.documentElement.clientWidth - anchor.right)}px`;
     });
     options.addEventListener("click", (e) => {
@@ -1077,6 +1525,7 @@
         if (!document.querySelector("dialog[open]")) optionsButton.focus();
       }
     }, { capture: true });
+
     document.getElementById("btnBoardHelp").addEventListener("click", () => document.getElementById("modalHelp").showModal());
 
     // History & Reset
@@ -1115,9 +1564,7 @@
     });
 
     // Solver & Assist
-    document.getElementById("btnAutoX").addEventListener("click", () =>
-      sendAction({ type: "apply_lazy_auto_x" })
-    );
+    document.getElementById("btnAutoX").addEventListener("click", () => sendAction({ type: "apply_lazy_auto_x" }));
 
     document.getElementById("btnVerify").addEventListener("click", async () => {
       try {
@@ -1127,13 +1574,9 @@
           wrongExclusions: new Set(rep.wrong_exclusions.map((c) => keyOf(c.row, c.col))),
           wrongLinks: new Set(rep.wrong_links.map((c) => keyOf(c.row, c.col))),
         };
-        if (rep.is_solved) {
-          showStatusBanner("success", rep.summary);
-        } else if (rep.is_solvable_from_here) {
-          showStatusBanner("info", rep.summary);
-        } else {
-          showStatusBanner("warning", rep.summary);
-        }
+        if (rep.is_solved) showStatusBanner("success", rep.summary);
+        else if (rep.is_solvable_from_here) showStatusBanner("info", rep.summary);
+        else showStatusBanner("warning", rep.summary);
         renderGrid(state.view);
       } catch (err) {
         showSnackbar(err.message);
@@ -1178,7 +1621,7 @@
       }
     });
 
-    // Checkpoints & Worktrees
+    // Checkpoints & Git Branches
     document.getElementById("btnSaveCheckpoint").addEventListener("click", async () => {
       const nameEl = document.getElementById("inputCheckpointName");
       try {
@@ -1211,20 +1654,32 @@
           false
         );
         nameEl.value = "";
-        showSnackbar("Created and switched to new worktree");
+        showSnackbar("Created and switched to new branch");
       } catch (err) {
         showSnackbar(err.message);
       }
     });
 
-    // Modals close
+    // Close modals
     document.querySelectorAll("[data-close]").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.getElementById(btn.dataset.close).close();
       });
     });
 
-    async function downloadCurrentSave() {
+    // Import & Export modal
+    setupTabGroup([
+      document.getElementById("tabImportBtn"),
+      document.getElementById("tabExportBtn"),
+      document.getElementById("tabLlmBtn"),
+    ]);
+
+    document.getElementById("btnOpenImport").addEventListener("click", () => {
+      document.getElementById("importErrorBox").classList.add("hidden");
+      document.getElementById("modalImport").showModal();
+    });
+
+    document.getElementById("btnDownloadSave").addEventListener("click", async () => {
       try {
         const res = await api("/api/export/game");
         downloadJsonFile(res.filename, res.json);
@@ -1232,10 +1687,7 @@
       } catch (err) {
         showSnackbar(err.message);
       }
-    }
-
-    document.getElementById("btnSaveGameTop").addEventListener("click", downloadCurrentSave);
-    document.getElementById("btnDownloadSave").addEventListener("click", downloadCurrentSave);
+    });
 
     document.getElementById("btnCopySave").addEventListener("click", async () => {
       try {
@@ -1248,19 +1700,13 @@
       }
     });
 
-    // Import Modal
-    document.getElementById("btnOpenImport").addEventListener("click", () => {
-      document.getElementById("importErrorBox").classList.add("hidden");
-      document.getElementById("modalImport").showModal();
-    });
-
-    document.getElementById("btnCopyPrompt").addEventListener("click", async () => {
-      if (!state.view) return;
+    document.getElementById("btnDownloadBlank").addEventListener("click", async () => {
       try {
-        await navigator.clipboard.writeText(state.view.llm_prompt);
-        showSnackbar("LLM prompt copied to clipboard");
-      } catch {
-        showSnackbar("Clipboard unavailable — copy from the preview box below");
+        const res = await api("/api/export");
+        downloadJsonFile(res.filename, res.json);
+        showSnackbar(t("Saved blank puzzle to {filename}", { filename: res.filename }));
+      } catch (err) {
+        showSnackbar(err.message);
       }
     });
 
@@ -1272,6 +1718,16 @@
         showSnackbar("Blank puzzle JSON copied");
       } catch (err) {
         showSnackbar(err.message);
+      }
+    });
+
+    document.getElementById("btnCopyPrompt").addEventListener("click", async () => {
+      if (!state.view) return;
+      try {
+        await navigator.clipboard.writeText(state.view.llm_prompt);
+        showSnackbar("LLM prompt copied to clipboard");
+      } catch {
+        showSnackbar("Clipboard unavailable — copy from the preview box below");
       }
     });
 
@@ -1302,12 +1758,12 @@
         if (res.kind === "game") {
           showSnackbar("Saved game restored (branches & checkpoints loaded)!");
         } else if (res.warnings.length > 0) {
-          showStatusBanner("warning", res.warnings.join(" "));
+          showStatusBanner("warning", res.warnings.map((w) => t(w)).join(" "));
         } else {
           showSnackbar("Puzzle imported and verified uniquely solvable!");
         }
       } catch (err) {
-        errBox.textContent = err.message;
+        errBox.textContent = t(err.message);
         errBox.classList.remove("hidden");
       }
     });
@@ -1466,55 +1922,38 @@
         document.getElementById("modalEditor").close();
         applyView(res.view);
         if (res.warnings.length > 0) {
-          showStatusBanner("warning", res.warnings.join(" "));
+          showStatusBanner("warning", res.warnings.map((w) => t(w)).join(" "));
         } else {
           showSnackbar("Custom puzzle created!");
         }
       } catch (err) {
-        errBox.textContent = err.message;
+        errBox.textContent = t(err.message);
         errBox.classList.remove("hidden");
       }
     });
 
-    // Shared Presets & Workspaces Modal
-    const openPresetsModal = () => {
+    // Library Modal
+    document.getElementById("btnOpenPresets").addEventListener("click", () => {
       document.getElementById("modalPresets").showModal();
-    };
-    document.getElementById("btnOpenPresets").addEventListener("click", openPresetsModal);
-    const libraryButtons = [document.getElementById("btnLocalLibrary"), document.getElementById("btnPublicLibrary")];
-    for (const button of libraryButtons) {
-      button.addEventListener("click", () => {
-        for (const item of libraryButtons) {
-          item.setAttribute("aria-pressed", String(item === button));
-          document.getElementById(item.getAttribute("aria-controls")).classList.toggle("hidden", item !== button);
-        }
-      });
-    }
+    });
+    setupTabGroup([
+      document.getElementById("btnLocalLibrary"),
+      document.getElementById("btnPublicLibrary"),
+    ]);
     document.getElementById("presetSearch").addEventListener("input", () => {
       if (state.view) renderCatalog(state.view);
     });
 
-    document.getElementById("btnPublishCurrent").addEventListener("click", async () => {
+    const publishCurrent = async () => {
       try {
         applyView(await api("/api/presets/publish", { method: "POST" }), false);
-        showSnackbar("Published active puzzle to Shared Presets");
+        showSnackbar("Published active puzzle to Public catalog");
       } catch (err) {
         showSnackbar(err.message);
       }
-    });
-
-    document.getElementById("btnSwitchWorkspace").addEventListener("click", () => {
-      const val = document.getElementById("inputWorkspaceId").value;
-      switchWorkspace(val);
-    });
-
-    document.getElementById("btnNewWorkspace").addEventListener("click", () => {
-      const rnd =
-        typeof crypto !== "undefined" && crypto.randomUUID
-          ? crypto.randomUUID().slice(0, 8)
-          : Math.random().toString(36).slice(2, 10);
-      switchWorkspace(`ws-${rnd}`);
-    });
+    };
+    document.getElementById("btnPublishCurrent").addEventListener("click", publishCurrent);
+    document.getElementById("btnPublishCurrentTop").addEventListener("click", publishCurrent);
 
     // Keyboard Shortcuts
     window.addEventListener("keydown", (e) => {
@@ -1545,14 +1984,16 @@
         e: "empty",
       };
       const tool = keyMap[e.key.toLowerCase()] || keyMap[e.code.replace(/^Key/, "").toLowerCase()];
-      if (tool) {
-        chooseTool(tool);
-      }
+      if (tool) chooseTool(tool);
     });
 
     new ResizeObserver(() => {
       if (state.view) renderLinks(state.view);
     }).observe(document.getElementById("boardContainer"));
+
+    new ResizeObserver(() => {
+      if (state.view && state.gitGraphRender) state.gitGraphRender();
+    }).observe(document.getElementById("gitGraph"));
   }
 
   setupBoardInteractions();

@@ -26,6 +26,8 @@ pub struct Branch {
     pub parent_step_index: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) fork_board: Option<BoardState>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
     pub timeline: Vec<HistoryEntry>,
     pub cursor: usize,
 }
@@ -110,6 +112,7 @@ impl PuzzleSession {
             parent_branch_id: None,
             parent_step_index: None,
             fork_board: None,
+            archived: false,
             timeline: vec![HistoryEntry {
                 description: "Blank board".to_string(),
                 board: initial,
@@ -460,6 +463,7 @@ impl PuzzleSession {
                 parent_branch_id: Some(cp.branch_id),
                 parent_step_index: Some(cp.step_index),
                 fork_board: Some(cp.board.clone()),
+                archived: false,
                 timeline: vec![HistoryEntry {
                     description: format!("From checkpoint '{}'", cp.name),
                     board: cp.board,
@@ -477,12 +481,76 @@ impl PuzzleSession {
                 && branch.timeline[cp.step_index].board == cp.board
             {
                 branch.cursor = cp.step_index;
+                branch.archived = false;
                 self.active_branch_id = cp.branch_id;
                 return Ok(());
             }
         }
 
         // Fallback if branch timeline diverged or was deleted: restore snapshot onto active branch.
+        self.apply_action(BoardAction::ApplySnapshot {
+            description: format!("Restore checkpoint '{}'", cp.name),
+            board: cp.board,
+        });
+        Ok(())
+    }
+
+    /// Hard-resets a branch back to `step_index`, discarding all later steps and future
+    /// checkpoints on that branch while keeping child branches safe and independent.
+    pub fn reset_branch_to_step(
+        &mut self,
+        branch_id: &str,
+        step_index: usize,
+    ) -> Result<(), String> {
+        let len = self
+            .branches
+            .iter()
+            .find(|b| b.id == branch_id)
+            .ok_or_else(|| format!("Branch '{branch_id}' not found"))?
+            .timeline
+            .len();
+        if step_index >= len {
+            return Err(format!(
+                "Step {step_index} out of range on branch '{branch_id}'"
+            ));
+        }
+
+        if let Some(branch) = self.branches.iter_mut().find(|b| b.id == branch_id) {
+            branch.timeline.truncate(step_index + 1);
+            branch.cursor = step_index;
+            branch.archived = false;
+        }
+        self.active_branch_id = branch_id.to_string();
+        self.checkpoints
+            .retain(|cp| cp.branch_id != branch_id || cp.step_index <= step_index);
+
+        for other in &mut self.branches {
+            if other.parent_branch_id.as_deref() == Some(branch_id)
+                && other.parent_step_index.is_some_and(|p| p > step_index)
+            {
+                other.parent_step_index = None;
+            }
+        }
+        Ok(())
+    }
+
+    /// Hard-resets history back to a saved checkpoint, discarding all moves after it.
+    pub fn reset_to_checkpoint(&mut self, checkpoint_id: &str) -> Result<(), String> {
+        let cp = self
+            .checkpoints
+            .iter()
+            .find(|c| c.id == checkpoint_id)
+            .cloned()
+            .ok_or_else(|| format!("Checkpoint '{checkpoint_id}' not found"))?;
+
+        if let Some(branch) = self.branches.iter().find(|b| b.id == cp.branch_id) {
+            if cp.step_index < branch.timeline.len()
+                && branch.timeline[cp.step_index].board == cp.board
+            {
+                return self.reset_branch_to_step(&cp.branch_id, cp.step_index);
+            }
+        }
+
         self.apply_action(BoardAction::ApplySnapshot {
             description: format!("Restore checkpoint '{}'", cp.name),
             board: cp.board,
@@ -531,6 +599,7 @@ impl PuzzleSession {
             parent_branch_id: Some(src.id),
             parent_step_index: Some(step_idx),
             fork_board: Some(src.timeline[step_idx].board.clone()),
+            archived: false,
             timeline: vec![HistoryEntry {
                 description: format!("Branched from {} @ step {}", src.name, step_idx),
                 board: src.timeline[step_idx].board.clone(),
@@ -543,12 +612,35 @@ impl PuzzleSession {
         Ok(new_branch)
     }
 
-    /// Switches active worktree branch.
+    /// Switches active worktree branch (automatically unarchiving it if archived).
     pub fn switch_branch(&mut self, branch_id: &str) -> Result<(), String> {
-        if !self.branches.iter().any(|b| b.id == branch_id) {
+        let Some(branch) = self.branches.iter_mut().find(|b| b.id == branch_id) else {
             return Err(format!("Branch '{branch_id}' not found"));
-        }
+        };
+        branch.archived = false;
         self.active_branch_id = branch_id.to_string();
+        Ok(())
+    }
+
+    /// Archives or restores a non-main branch without losing its history.
+    pub fn set_branch_archived(&mut self, branch_id: &str, archived: bool) -> Result<(), String> {
+        if archived && branch_id == "main" {
+            return Err("Cannot archive the main branch".to_string());
+        }
+        let Some(branch) = self.branches.iter_mut().find(|b| b.id == branch_id) else {
+            return Err(format!("Branch '{branch_id}' not found"));
+        };
+        branch.archived = archived;
+        if archived && self.active_branch_id == branch_id {
+            self.active_branch_id = self
+                .branches
+                .iter()
+                .find(|b| !b.archived && b.id == "main")
+                .or_else(|| self.branches.iter().find(|b| !b.archived))
+                .unwrap_or(&self.branches[0])
+                .id
+                .clone();
+        }
         Ok(())
     }
 
@@ -700,6 +792,63 @@ mod tests {
         assert_eq!(
             session.current_board().get(&p, Coord::new(1, 0)),
             PlayerCell::Empty
+        );
+    }
+
+    #[test]
+    fn archive_branch_and_hard_reset_checkpoint_preserve_safe_branches() {
+        let p = sample_puzzle();
+        let mut session = PuzzleSession::new("s3", p.clone());
+
+        session.apply_action(BoardAction::SetCell {
+            coord: Coord::new(0, 0),
+            mark: PlayerCell::Tank,
+        });
+        let cp = session.create_checkpoint(Some("safe".to_string()), None);
+
+        // Move forward on main, fork a side branch, then archive it
+        session.apply_action(BoardAction::SetCell {
+            coord: Coord::new(2, 0),
+            mark: PlayerCell::Excluded,
+        });
+        let side = session
+            .fork_branch(Some("side".to_string()), None, None)
+            .unwrap();
+        session.apply_action(BoardAction::SetCell {
+            coord: Coord::new(1, 2),
+            mark: PlayerCell::Tank,
+        });
+
+        assert!(session.set_branch_archived("main", true).is_err());
+        session.set_branch_archived(&side.id, true).unwrap();
+        assert_eq!(session.active_branch_id, "main");
+        assert!(
+            session
+                .branches
+                .iter()
+                .find(|b| b.id == side.id)
+                .unwrap()
+                .archived
+        );
+
+        // Hard reset main to checkpoint: removes step after cp on main, detaches side's step index
+        session.reset_to_checkpoint(&cp.id).unwrap();
+        let main = session.branches.iter().find(|b| b.id == "main").unwrap();
+        assert_eq!(main.timeline.len(), 2);
+        assert_eq!(main.cursor, 1);
+        assert_eq!(
+            session.current_board().get(&p, Coord::new(2, 0)),
+            PlayerCell::Empty
+        );
+
+        let preserved_side = session.branches.iter().find(|b| b.id == side.id).unwrap();
+        assert_eq!(preserved_side.parent_branch_id.as_deref(), Some("main"));
+        assert_eq!(preserved_side.parent_step_index, None);
+        // Side branch can still be merged into main without conflict
+        assert!(session.merge_into_main(&side.id).unwrap());
+        assert_eq!(
+            session.current_board().get(&p, Coord::new(1, 2)),
+            PlayerCell::Tank
         );
     }
 }

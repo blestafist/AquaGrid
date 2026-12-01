@@ -218,6 +218,8 @@ pub struct CompactBranch {
     pub fork_board: Option<CompactBoard>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub merge_bases: BTreeMap<String, CompactBoard>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
     pub board: CompactBoard,
 }
 
@@ -391,6 +393,7 @@ pub fn export_game_json(session: &PuzzleSession) -> String {
                     )
                 })
                 .collect(),
+            archived: b.archived,
             board: encode_board(&session.puzzle, b.current_board()),
         })
         .collect();
@@ -455,6 +458,7 @@ pub fn parse_game_json(raw: &str, id: impl Into<String>) -> Result<PuzzleSession
             parent_branch_id: None,
             parent_step_index: None,
             fork_board: None,
+            archived: false,
             timeline: vec![HistoryEntry {
                 description: "Imported save".to_string(),
                 board,
@@ -486,6 +490,7 @@ pub fn parse_game_json(raw: &str, id: impl Into<String>) -> Result<PuzzleSession
                 parent_branch_id: cb.parent_branch_id,
                 parent_step_index: cb.parent_step_index,
                 fork_board,
+                archived: cb.archived,
                 timeline: vec![HistoryEntry {
                     description: "Imported save".to_string(),
                     board,

@@ -5,14 +5,18 @@ A **Dockerized Rust WebApp** styled in **Material Design 3** for solving **Archi
 ## Features
 
 - **Ergonomic Browser Grid**: Fast tank placement, automatic unambiguous house-tank pairing, drag-to-link pipes, drag-painting `X` marks (left tool or right-click/drag), candidate `✓` notes, hover row/col guides, and clickable clue counters.
-- **Material 3 Expressive workspace**: Board-first layout, light/dark themes, keyboard and touch controls, and a **How to play?** guide. Switch between English, Polish, Russian, and German in the app bar.
+- **Material 3 Expressive workspace**: Board-first layout, warm light/dark themes, keyboard and touch controls, and a **How to play?** guide. Switch between English, Polish, Russian, and German in the app bar.
 - **Conflict Highlighting Mode**: Toggleable real-time detection of 8-neighbor tank collisions, row/column over-counts or impossible remaining counts, unattached tanks, blocked houses, and bipartite pairing conflicts.
 - **Lazy Mode (Auto-`X`)**: Automatically fills `X` around placed tanks, in `0` or already-satisfied rows/columns, and in cells with no free adjacent house (fully undoable).
 - **Built-in Solver & Verifier**: Constraint-propagation + backtracking solver for full board verification (flags wrong placements), next-move hints, and one-click solving.
-- **Undo/Redo & Git-Worktree Checkpoints**: Step-by-step history (`Ctrl+Z` / `Ctrl+Y`), clickable timeline, named checkpoints, and independent worktree branches to test hypotheses without losing progress.
-- **Merge into main**: In **Progress → History & branches**, merge non-conflicting edits from a worktree into `main` as one undoable move. The source branch remains intact.
-- **JSON Import & Export**: Use **Puzzle options → Import or export JSON** for the paper-puzzle editor prompt or to restore a file. **Download progress** exports the current puzzle's progress, links, branches, and checkpoints. The portable game format keeps the current board of each branch, not its full undo timeline.
-- **Public catalog & My puzzles**: Search the catalog, add a puzzle to play your own copy, or download its blank JSON. Publishing is optional and shares only the blank puzzle definition, never its marks or history.
+- **Branches, Checkpoints & Visual Timeline**:
+  - **Main draft (`main`) & Checkpoints**: Solve on `main` and click **Save checkpoint** to bookmark a state you trust.
+  - **Side branches (`New branch`)**: Open a separate sandbox draft from the current board or any past step to test a guess without affecting `main`.
+  - **Merge into `main`**: When a guess works out, click the merge arrow on its branch pill to copy those moves into `main` as one undoable step (the side branch stays intact).
+  - **Archive branch**: Hide finished or parked branches from the active pills bar while keeping their history visible in the timeline; restore or delete them anytime from the **Archived** section.
+  - **Reset branch to here**: Click the reset icon on a checkpoint or earlier step to rewind that branch and erase all moves made after it—side branches remain safe and independent.
+- **Import / Export**: Use **Import / Export** in the top bar to restore a saved game or blank puzzle JSON, download/copy your current game (including branches, archive flags, and checkpoints), or copy the **Photo → JSON** prompt for a vision LLM.
+- **Library (My puzzles & Public catalog)**: Switch between saved puzzles, delete finished puzzles, search the public catalog, add a puzzle to play your own copy, or remove custom shared presets.
 
 ## Quick Start (Docker / GHCR)
 
