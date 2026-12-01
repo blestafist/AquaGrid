@@ -12,13 +12,13 @@ A **Dockerized Rust WebApp** styled in **Material Design 3** for solving **Archi
 - **Undo/Redo & Git-Worktree Checkpoints**: Step-by-step history (`Ctrl+Z` / `Ctrl+Y`), clickable timeline, named checkpoints, and independent worktree branches to test hypotheses without losing progress.
 - **JSON Import & LLM Photo-to-JSON Prompt**: Built-in copyable prompt + JSON contract to transcribe paper puzzle photos using any multimodal LLM, plus an interactive in-app puzzle editor.
 
-## Quick Start (Docker)
+## Quick Start (Docker / GHCR)
 
 ```bash
-docker compose up --build
+docker compose up -d
 ```
 
-Then open [http://localhost:8080](http://localhost:8080). State (puzzles, moves, checkpoints, and branches) persists in the `aquagrid_data` Docker volume (`/data`).
+Then open [http://localhost:18083](http://localhost:18083). State (puzzles, moves, checkpoints, and branches) persists in the `aquagrid_data` Docker volume (`/data`).
 
 ## Shortcuts
 

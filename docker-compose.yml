@@ -1,11 +1,11 @@
 services:
   aquagrid:
-    build: .
+    image: ghcr.io/blestafist/aquagrid:latest
     container_name: aquagrid
     ports:
-      - "8080:8080"
+      - "18083:18083"
     environment:
-      AQUAGRID_ADDR: "0.0.0.0:8080"
+      AQUAGRID_ADDR: "0.0.0.0:18083"
       AQUAGRID_DATA_DIR: "/data"
     volumes:
       - aquagrid_data:/data

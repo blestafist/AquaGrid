@@ -18,10 +18,10 @@ COPY --from=builder /app/target/release/aquagrid /usr/local/bin/aquagrid
 USER aquagrid
 WORKDIR /data
 
-ENV AQUAGRID_ADDR=0.0.0.0:8080
+ENV AQUAGRID_ADDR=0.0.0.0:18083
 ENV AQUAGRID_DATA_DIR=/data
 
-EXPOSE 8080
+EXPOSE 18083
 VOLUME ["/data"]
 
 CMD ["aquagrid"]
