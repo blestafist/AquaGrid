@@ -101,8 +101,9 @@ try {
   await page.locator("#genSizeChips [data-w='8'][data-h='8']").click();
   await page.locator("#btnSubmitGenerate").click();
   await page.locator("#modalGenerator").waitFor({ state: "hidden" });
-  await page.locator("#metaSize").getByText("8 × 8", { exact: true }).waitFor();
+  await page.locator("#metaTitle").getByText("8×8", { exact: false }).waitFor();
   await page.locator(".grid-cell[data-position='7,7']").waitFor();
+  assert.equal(await page.locator(".grid-cell").count(), 64);
 
   // Delete a puzzle from Library -> My puzzles
   await page.getByRole("button", { name: "Library", exact: true }).click();
