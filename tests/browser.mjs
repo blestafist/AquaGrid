@@ -69,6 +69,15 @@ try {
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await second.and(page.locator(".note-cell")).waitFor({ state: "detached" });
 
+  await page.locator("#btnOpenGenerator").click();
+  await page.locator("#modalGenerator").waitFor({ state: "visible" });
+  await page.locator("#genDifficultyGroup [data-difficulty='hard']").click();
+  await page.locator("#genSizeChips [data-w='8'][data-h='8']").click();
+  await page.locator("#btnSubmitGenerate").click();
+  await page.locator("#modalGenerator").waitFor({ state: "hidden" });
+  await page.locator("#metaSize").getByText("8 × 8", { exact: true }).waitFor();
+  await page.locator(".grid-cell[data-position='7,7']").waitFor();
+
   const fresh = await browser.newPage();
   await fresh.goto(origin);
   await fresh.locator(".grid-cell").first().waitFor();

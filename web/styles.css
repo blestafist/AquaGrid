@@ -1064,6 +1064,94 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
   border-color: var(--md-tertiary);
 }
 
+/* Random Puzzle Generator Modal */
+.gen-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gen-difficulty-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.gen-diff-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--shape-md);
+  border: 1px solid var(--md-outline-variant);
+  background: var(--md-surface-container);
+  color: var(--md-on-surface);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.gen-diff-card strong {
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.gen-diff-card span {
+  font-size: 0.76rem;
+  color: var(--md-on-surface-variant);
+}
+
+.gen-diff-card:hover {
+  background: var(--md-surface-container-high);
+}
+
+.gen-diff-card[aria-checked="true"] {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border-color: var(--md-primary);
+}
+
+.gen-diff-card[aria-checked="true"] span {
+  color: var(--md-on-primary-container);
+  opacity: 0.85;
+}
+
+.gen-size-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gen-size-chip {
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--shape-pill);
+  background: var(--md-surface-container);
+  color: var(--md-on-surface);
+  padding: 6px 13px;
+  min-height: 36px;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.gen-size-chip:hover {
+  background: var(--md-surface-container-highest);
+}
+
+.gen-size-chip[aria-pressed="true"] {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  border-color: var(--md-primary);
+}
+
+.gen-title-field {
+  flex: 1 1 180px;
+}
+
 /* Snackbar */
 .snackbar {
   position: fixed;
@@ -1103,6 +1191,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
   .board-footer { align-items: start; }
   .dialog-header, .dialog-body, .dialog-footer { padding-inline: 14px; }
   .dialog-footer, .inline-form { flex-wrap: wrap; }
+  .gen-difficulty-grid { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {
