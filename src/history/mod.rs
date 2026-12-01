@@ -308,12 +308,13 @@ impl PuzzleSession {
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| format!("{} @ step {}", branch.name, branch.cursor));
+        let board = branch.current_board().clone();
         let cp = Checkpoint {
             id: cp_id,
             name: label,
             branch_id: branch.id,
             step_index: branch.cursor,
-            board: branch.current_board().clone(),
+            board,
             note: note.unwrap_or_default(),
         };
         self.checkpoints.push(cp.clone());
