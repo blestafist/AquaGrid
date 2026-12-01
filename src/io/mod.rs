@@ -2,7 +2,7 @@ use crate::history::{Branch, Checkpoint, HistoryEntry, PuzzleSession};
 use crate::model::{BoardState, Coord, PlayerCell, PuzzleDef};
 use crate::solver::{solve_puzzle, SolveResult};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 fn default_version() -> u32 {
@@ -591,18 +591,29 @@ pub fn builtin_puzzles() -> Vec<PuzzleDef> {
     vec![p1, p2, p3]
 }
 
-/// Top-level persisted application state saved to the Docker volume.
+fn default_preset_seq() -> usize {
+    1
+}
+
+/// Isolated solving workspace belonging to a single browser/client ID.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AppPersistedState {
+pub struct WorkspaceState {
     pub active_session_id: String,
     pub sessions: Vec<PuzzleSession>,
     pub next_puzzle_seq: usize,
 }
 
-impl AppPersistedState {
-    pub fn with_builtins() -> Self {
-        let puzzles = builtin_puzzles();
-        let sessions: Vec<PuzzleSession> = puzzles
+impl WorkspaceState {
+    pub fn from_presets(presets: &[PuzzleDef]) -> Self {
+        let mut list = if presets.is_empty() {
+            builtin_puzzles()
+        } else {
+            presets.to_vec()
+        };
+        if list.is_empty() {
+            list = builtin_puzzles();
+        }
+        let sessions: Vec<PuzzleSession> = list
             .into_iter()
             .map(|p| {
                 let id = p.id.clone();
@@ -615,6 +626,98 @@ impl AppPersistedState {
             sessions,
             next_puzzle_seq: 1,
         }
+    }
+}
+
+/// Top-level persisted application state saved to the Docker volume.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppPersistedState {
+    #[serde(default)]
+    pub shared_presets: Vec<PuzzleDef>,
+    #[serde(default)]
+    pub workspaces: BTreeMap<String, WorkspaceState>,
+    #[serde(default = "default_preset_seq")]
+    pub next_preset_seq: usize,
+    #[serde(default, skip_serializing)]
+    pub active_session_id: String,
+    #[serde(default, skip_serializing)]
+    pub sessions: Vec<PuzzleSession>,
+    #[serde(default, skip_serializing)]
+    pub next_puzzle_seq: usize,
+}
+
+impl AppPersistedState {
+    pub fn with_builtins() -> Self {
+        let presets = builtin_puzzles();
+        let mut workspaces = BTreeMap::new();
+        workspaces.insert("default".to_string(), WorkspaceState::from_presets(&presets));
+        Self {
+            shared_presets: presets,
+            workspaces,
+            next_preset_seq: 1,
+            active_session_id: String::new(),
+            sessions: Vec::new(),
+            next_puzzle_seq: 1,
+        }
+    }
+
+    /// Migrates legacy single-workspace state files and ensures presets exist.
+    pub fn normalize(&mut self) {
+        if self.shared_presets.is_empty() {
+            self.shared_presets = builtin_puzzles();
+        }
+        if self.workspaces.is_empty() && !self.sessions.is_empty() {
+            let legacy_sessions = std::mem::take(&mut self.sessions);
+            for s in &legacy_sessions {
+                self.publish_preset(&s.puzzle);
+            }
+            let active_id = if legacy_sessions
+                .iter()
+                .any(|s| s.id == self.active_session_id)
+            {
+                std::mem::take(&mut self.active_session_id)
+            } else {
+                legacy_sessions[0].id.clone()
+            };
+            self.workspaces.insert(
+                "default".to_string(),
+                WorkspaceState {
+                    active_session_id: active_id,
+                    sessions: legacy_sessions,
+                    next_puzzle_seq: self.next_puzzle_seq.max(1),
+                },
+            );
+        }
+    }
+
+    /// Ensures `workspace_id` exists (seeded with `shared_presets`) and returns a mutable ref.
+    pub fn ensure_workspace_mut(&mut self, workspace_id: &str) -> &mut WorkspaceState {
+        if !self.workspaces.contains_key(workspace_id) {
+            let ws = WorkspaceState::from_presets(&self.shared_presets);
+            self.workspaces.insert(workspace_id.to_string(), ws);
+        }
+        self.workspaces
+            .get_mut(workspace_id)
+            .expect("workspace inserted above")
+    }
+
+    /// Adds `puzzle` to `shared_presets` unless an identical grid/clues preset already exists.
+    pub fn publish_preset(&mut self, puzzle: &PuzzleDef) -> PuzzleDef {
+        if let Some(existing) = self.shared_presets.iter().find(|p| {
+            p.width == puzzle.width
+                && p.height == puzzle.height
+                && p.col_clues == puzzle.col_clues
+                && p.row_clues == puzzle.row_clues
+                && p.houses == puzzle.houses
+        }) {
+            return existing.clone();
+        }
+        let id = format!("preset-{}", self.next_preset_seq);
+        self.next_preset_seq += 1;
+        let mut preset = puzzle.clone();
+        preset.id = id;
+        self.shared_presets.push(preset.clone());
+        preset
     }
 }
 
@@ -633,8 +736,9 @@ impl StateStore {
 
     pub fn load_or_init(&self) -> AppPersistedState {
         if let Ok(raw) = std::fs::read_to_string(&self.path) {
-            if let Ok(parsed) = serde_json::from_str::<AppPersistedState>(&raw) {
-                if !parsed.sessions.is_empty() {
+            if let Ok(mut parsed) = serde_json::from_str::<AppPersistedState>(&raw) {
+                parsed.normalize();
+                if !parsed.workspaces.is_empty() || !parsed.shared_presets.is_empty() {
                     return parsed;
                 }
             }
@@ -763,5 +867,33 @@ mod tests {
             Some(Coord::new(0, 1))
         );
         assert!(restored.current_board().crossed_rows[0]);
+    }
+
+    #[test]
+    fn workspaces_stay_isolated_while_sharing_presets() {
+        let mut state = AppPersistedState::with_builtins();
+        let custom = PuzzleDef::new(
+            "tmp",
+            "Shared 4x4",
+            4,
+            4,
+            vec![1, 0, 1, 1],
+            vec![1, 1, 0, 1],
+            [Coord::new(0, 1), Coord::new(1, 3), Coord::new(3, 1)],
+        );
+        let published = state.publish_preset(&custom);
+        assert_eq!(state.shared_presets.len(), 4);
+        assert_eq!(published.title, "Shared 4x4");
+
+        // Deduplicates identical presets.
+        let dup = state.publish_preset(&custom);
+        assert_eq!(dup.id, published.id);
+        assert_eq!(state.shared_presets.len(), 4);
+
+        // New workspace starts with all shared presets as independent sessions.
+        let ws_a = state.ensure_workspace_mut("alice").clone();
+        let ws_b = state.ensure_workspace_mut("bob").clone();
+        assert_eq!(ws_a.sessions.len(), 4);
+        assert_eq!(ws_b.sessions.len(), 4);
     }
 }
