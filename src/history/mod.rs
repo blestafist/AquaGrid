@@ -115,6 +115,40 @@ impl PuzzleSession {
         }
     }
 
+    /// Reconstructs a solving session from imported branches and checkpoints.
+    pub fn from_restored(
+        id: impl Into<String>,
+        puzzle: PuzzleDef,
+        lazy_mode: bool,
+        conflict_mode: bool,
+        branches: Vec<Branch>,
+        active_branch_id: String,
+        checkpoints: Vec<Checkpoint>,
+    ) -> Self {
+        if branches.is_empty() {
+            let mut session = Self::new(id, puzzle);
+            session.lazy_mode = lazy_mode;
+            session.conflict_mode = conflict_mode;
+            return session;
+        }
+        let next_seq = branches.len() + checkpoints.len() + 1;
+        let resolved_active = if branches.iter().any(|b| b.id == active_branch_id) {
+            active_branch_id
+        } else {
+            branches[0].id.clone()
+        };
+        Self {
+            id: id.into(),
+            puzzle,
+            lazy_mode,
+            conflict_mode,
+            branches,
+            active_branch_id: resolved_active,
+            checkpoints,
+            next_seq,
+        }
+    }
+
     fn alloc_id(&mut self, prefix: &str) -> String {
         let id = format!("{prefix}-{}", self.next_seq);
         self.next_seq += 1;
