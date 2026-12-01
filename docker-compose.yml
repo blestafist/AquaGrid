@@ -8,6 +8,7 @@ services:
       AQUAGRID_ADDR: "0.0.0.0:18083"
       AQUAGRID_DATA_DIR: "/data"
     volumes:
+      # Holds shared blank presets. Keep the existing volume name for legacy backups.
       - aquagrid_data:/data
     restart: unless-stopped
 

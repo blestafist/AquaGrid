@@ -1,9 +1,11 @@
 use crate::model::{BoardState, Coord, PlayerCell, PuzzleDef};
 use crate::rules::{auto_link_candidate, compute_lazy_exclusions};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 /// A single recorded board state in a branch timeline.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct HistoryEntry {
     pub description: String,
     pub board: BoardState,
@@ -11,6 +13,7 @@ pub struct HistoryEntry {
 
 /// An independent solving worktree/branch with its own Undo/Redo timeline.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Branch {
     pub id: String,
     pub name: String,
@@ -36,6 +39,7 @@ impl Branch {
 
 /// A named snapshot / bookmark pointing to a specific branch and step.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Checkpoint {
     pub id: String,
     pub name: String,
@@ -77,6 +81,7 @@ pub enum BoardAction {
 
 /// Full solving session for a puzzle, including worktree branches and checkpoints.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PuzzleSession {
     pub id: String,
     pub puzzle: PuzzleDef,
@@ -149,10 +154,59 @@ impl PuzzleSession {
         }
     }
 
+    /// Validates every board in a session, including history beyond the current cursor.
+    pub fn validate(&self) -> Result<(), String> {
+        self.puzzle.validate()?;
+        if self.next_seq == 0 || self.next_seq > u32::MAX as usize {
+            return Err("Invalid branch/checkpoint ID sequence".to_string());
+        }
+        let mut branch_ids = BTreeSet::new();
+        for branch in &self.branches {
+            if branch.id.is_empty() || !branch_ids.insert(branch.id.as_str()) {
+                return Err("Empty or duplicate branch ID".to_string());
+            }
+            if branch.cursor >= branch.timeline.len() {
+                return Err("Branch cursor lies outside its timeline".to_string());
+            }
+            // Fork and checkpoint references may point to deleted or truncated history.
+            if branch.parent_branch_id.as_deref() == Some(branch.id.as_str())
+                || branch.parent_step_index.is_some_and(|step| step > u32::MAX as usize)
+            {
+                return Err("Invalid branch parent reference".to_string());
+            }
+            for entry in &branch.timeline {
+                entry.board.validate(&self.puzzle)?;
+            }
+        }
+        if !branch_ids.contains(self.active_branch_id.as_str()) {
+            return Err("Active branch does not exist".to_string());
+        }
+        let mut checkpoint_ids = BTreeSet::new();
+        for checkpoint in &self.checkpoints {
+            if checkpoint.id.is_empty()
+                || !checkpoint_ids.insert(checkpoint.id.as_str())
+                || checkpoint.branch_id.is_empty()
+                || checkpoint.step_index > u32::MAX as usize
+            {
+                return Err("Invalid checkpoint ID or branch reference".to_string());
+            }
+            checkpoint.board.validate(&self.puzzle)?;
+        }
+        Ok(())
+    }
+
     fn alloc_id(&mut self, prefix: &str) -> String {
-        let id = format!("{prefix}-{}", self.next_seq);
-        self.next_seq += 1;
-        id
+        loop {
+            let id = format!("{prefix}-{}", self.next_seq);
+            self.next_seq = self.next_seq % u32::MAX as usize + 1;
+            if !self.branches.iter().any(|b| b.id == id)
+                && !self.checkpoints.iter().any(|cp| cp.id == id)
+                && !self.branches.iter().any(|b| b.parent_branch_id.as_ref() == Some(&id))
+                && !self.checkpoints.iter().any(|cp| cp.branch_id == id)
+            {
+                return id;
+            }
+        }
     }
 
     /// Returns a reference to the active branch.
@@ -226,7 +280,9 @@ impl PuzzleSession {
                 format!("Paint {} cell(s) as {mark:?}", coords.len())
             }
             BoardAction::SetLink { tank, house } => {
-                if next.get(&puzzle, tank) != PlayerCell::Tank {
+                if next.get(&puzzle, tank) != PlayerCell::Tank
+                    || house.is_some_and(|h| !puzzle.is_house(h) || !tank.is_ortho_adjacent(h))
+                {
                     return false;
                 }
                 next.set_link(&puzzle, tank, house);
@@ -482,7 +538,13 @@ impl PuzzleSession {
             return Err(format!("Branch '{branch_id}' not found"));
         }
         if self.active_branch_id == branch_id {
-            self.active_branch_id = "main".to_string();
+            self.active_branch_id = self
+                .branches
+                .iter()
+                .find(|b| b.id == "main")
+                .unwrap_or(&self.branches[0])
+                .id
+                .clone();
         }
         Ok(())
     }
@@ -502,6 +564,32 @@ mod tests {
             vec![1, 1, 0, 1],
             [Coord::new(0, 1), Coord::new(1, 3), Coord::new(3, 1)],
         )
+    }
+
+    #[test]
+    fn snapshot_validation_checks_redo_and_checkpoint_boards() {
+        let puzzle = sample_puzzle();
+        let mut session = PuzzleSession::new("s1", puzzle.clone());
+        let tank = Coord::new(0, 0);
+        session.apply_action(BoardAction::SetCell {
+            coord: tank,
+            mark: PlayerCell::Tank,
+        });
+        session.create_checkpoint(None, None);
+        assert!(session.undo());
+
+        let mut snapshot: PuzzleSession =
+            serde_json::from_slice(&serde_json::to_vec(&session).unwrap()).unwrap();
+        snapshot.validate().unwrap();
+        assert!(snapshot.redo());
+        assert_eq!(snapshot.current_board().get(&puzzle, tank), PlayerCell::Tank);
+        assert!(snapshot.undo());
+
+        snapshot.branches[0].timeline[1].board.cells.pop();
+        assert!(snapshot.validate().is_err());
+        snapshot.branches[0].timeline[1].board = session.branches[0].timeline[1].board.clone();
+        snapshot.checkpoints[0].board.crossed_cols.clear();
+        assert!(snapshot.validate().is_err());
     }
 
     #[test]

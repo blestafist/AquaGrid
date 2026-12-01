@@ -30,12 +30,19 @@ pub mod links_serde {
         D: Deserializer<'de>,
     {
         let entries = Vec::<LinkEntry>::deserialize(deserializer)?;
-        Ok(entries.into_iter().map(|e| (e.tank, e.house)).collect())
+        let mut links = BTreeMap::new();
+        for entry in entries {
+            if links.insert(entry.tank, entry.house).is_some() {
+                return Err(serde::de::Error::custom("Duplicate link for one tank"));
+            }
+        }
+        Ok(links)
     }
 }
 
 /// 0-based grid coordinate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Coord {
     pub row: usize,
     pub col: usize,
@@ -96,6 +103,7 @@ impl Coord {
 
 /// Static definition of an Architekt (Houses & Tanks) puzzle.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PuzzleDef {
     pub id: String,
     pub title: String,
@@ -228,6 +236,7 @@ pub enum PlayerCell {
 
 /// Complete mutable solving state for a puzzle board.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BoardState {
     pub cells: Vec<PlayerCell>,
     /// Maps a placed tank coordinate to its paired house coordinate.
@@ -246,6 +255,34 @@ impl BoardState {
             crossed_rows: vec![false; puzzle.height],
             crossed_cols: vec![false; puzzle.width],
         }
+    }
+
+    /// Validates storage invariants, allowing ordinary puzzle conflicts in a player's moves.
+    pub fn validate(&self, puzzle: &PuzzleDef) -> Result<(), String> {
+        if self.cells.len() != puzzle.width * puzzle.height
+            || self.crossed_rows.len() != puzzle.height
+            || self.crossed_cols.len() != puzzle.width
+        {
+            return Err("Board dimensions do not match the puzzle".to_string());
+        }
+        if puzzle
+            .houses
+            .iter()
+            .any(|&house| self.cells[puzzle.idx(house)] != PlayerCell::Empty)
+        {
+            return Err("Player mark on a fixed house".to_string());
+        }
+        let mut linked_houses = BTreeSet::new();
+        for (&tank, &house) in &self.links {
+            if self.get(puzzle, tank) != PlayerCell::Tank
+                || !puzzle.is_house(house)
+                || !tank.is_ortho_adjacent(house)
+                || !linked_houses.insert(house)
+            {
+                return Err("Invalid or conflicting tank-to-house link".to_string());
+            }
+        }
+        Ok(())
     }
 
     /// Reads the player mark at `c` (houses always report `PlayerCell::Empty`).
