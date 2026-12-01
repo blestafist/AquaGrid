@@ -47,7 +47,12 @@ impl PuzzleSession {
             }
         };
 
-        let board = merge_boards(&self.puzzle, base, main.current_board(), source.current_board())?;
+        let board = merge_boards(
+            &self.puzzle,
+            base,
+            main.current_board(),
+            source.current_board(),
+        )?;
         if board == *main.current_board() {
             return Ok(false);
         }

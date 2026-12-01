@@ -179,7 +179,9 @@ impl PuzzleSession {
             }
             // Fork and checkpoint references may point to deleted or truncated history.
             if branch.parent_branch_id.as_deref() == Some(branch.id.as_str())
-                || branch.parent_step_index.is_some_and(|step| step > u32::MAX as usize)
+                || branch
+                    .parent_step_index
+                    .is_some_and(|step| step > u32::MAX as usize)
             {
                 return Err("Invalid branch parent reference".to_string());
             }
@@ -216,7 +218,10 @@ impl PuzzleSession {
             self.next_seq = self.next_seq % u32::MAX as usize + 1;
             if !self.branches.iter().any(|b| b.id == id)
                 && !self.checkpoints.iter().any(|cp| cp.id == id)
-                && !self.branches.iter().any(|b| b.parent_branch_id.as_ref() == Some(&id))
+                && !self
+                    .branches
+                    .iter()
+                    .any(|b| b.parent_branch_id.as_ref() == Some(&id))
                 && !self.checkpoints.iter().any(|cp| cp.branch_id == id)
             {
                 return id;
@@ -602,7 +607,10 @@ mod tests {
             serde_json::from_slice(&serde_json::to_vec(&session).unwrap()).unwrap();
         snapshot.validate().unwrap();
         assert!(snapshot.redo());
-        assert_eq!(snapshot.current_board().get(&puzzle, tank), PlayerCell::Tank);
+        assert_eq!(
+            snapshot.current_board().get(&puzzle, tank),
+            PlayerCell::Tank
+        );
         assert!(snapshot.undo());
 
         snapshot.branches[0].timeline[1].board.cells.pop();

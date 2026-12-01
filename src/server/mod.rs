@@ -516,7 +516,11 @@ async fn run_local(server: ServerState, req: LocalReq) -> Result<Response, ApiEr
         "GET" => Method::GET,
         "POST" => Method::POST,
         "DELETE" => Method::DELETE,
-        _ => return Err(ApiError::bad_request("Invalid local API method".to_string())),
+        _ => {
+            return Err(ApiError::bad_request(
+                "Invalid local API method".to_string(),
+            ))
+        }
     };
     let uri = req
         .path
@@ -561,7 +565,10 @@ async fn run_local(server: ServerState, req: LocalReq) -> Result<Response, ApiEr
             .and_then(|v| v["error"].as_str().map(str::to_string))
             .unwrap_or_else(|| {
                 if data.is_empty() {
-                    status.canonical_reason().unwrap_or("Request failed").to_string()
+                    status
+                        .canonical_reason()
+                        .unwrap_or("Request failed")
+                        .to_string()
                 } else {
                     String::from_utf8_lossy(&data).into_owned()
                 }
@@ -578,8 +585,20 @@ async fn run_local(server: ServerState, req: LocalReq) -> Result<Response, ApiEr
         ));
     }
     // Both fragments are already serialized JSON; don't deserialize either again.
-    let envelope = [b"{\"data\":".as_slice(), &data, b",\"workspace\":", &workspace, b"}"].concat();
-    Ok((status, [(header::CONTENT_TYPE, "application/json")], envelope).into_response())
+    let envelope = [
+        b"{\"data\":".as_slice(),
+        &data,
+        b",\"workspace\":",
+        &workspace,
+        b"}",
+    ]
+    .concat();
+    Ok((
+        status,
+        [(header::CONTENT_TYPE, "application/json")],
+        envelope,
+    )
+        .into_response())
 }
 
 async fn serve_index() -> Html<&'static str> {
@@ -605,7 +624,9 @@ fn serve_js(script: &'static str) -> Response {
         .into_response()
 }
 
-async fn get_state(Extension(state): Extension<RequestState>) -> Result<Json<SessionView>, ApiError> {
+async fn get_state(
+    Extension(state): Extension<RequestState>,
+) -> Result<Json<SessionView>, ApiError> {
     Ok(Json(lock_state(&state)?.build_view()?))
 }
 
@@ -738,7 +759,9 @@ async fn apply_action(
     let mut guard = lock_state(&state)?;
     let session = AppRuntime::active_session_mut(&mut guard.workspace);
     if let BoardAction::ApplySnapshot { board, .. } = &action {
-        board.validate(&session.puzzle).map_err(ApiError::bad_request)?;
+        board
+            .validate(&session.puzzle)
+            .map_err(ApiError::bad_request)?;
     }
     session.apply_action(action);
     Ok(Json(guard.build_view()?))
@@ -1191,14 +1214,7 @@ mod tests {
             &fork["workspace"],
         )
         .await;
-        let undone = success(
-            &app,
-            "/api/undo",
-            "POST",
-            Value::Null,
-            &main["workspace"],
-        )
-        .await;
+        let undone = success(&app, "/api/undo", "POST", Value::Null, &main["workspace"]).await;
         assert_eq!(undone["data"]["board"]["cells"][2], "empty");
         assert_eq!(undone["data"]["can_redo"], true);
 
@@ -1284,17 +1300,17 @@ mod tests {
         let branch = &mut bad["workspace"]["sessions"][0]["branches"][0];
         let mut invalid_step = branch["timeline"][0].clone();
         invalid_step["board"]["cells"] = json!([]);
-        branch["timeline"].as_array_mut().unwrap().push(invalid_step);
-        let (status, error) = local(
-            &app,
-            "/api/state",
-            "GET",
-            Value::Null,
-            &bad["workspace"],
-        )
-        .await;
+        branch["timeline"]
+            .as_array_mut()
+            .unwrap()
+            .push(invalid_step);
+        let (status, error) =
+            local(&app, "/api/state", "GET", Value::Null, &bad["workspace"]).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert!(error["error"].as_str().unwrap().contains("Board dimensions"));
+        assert!(error["error"]
+            .as_str()
+            .unwrap()
+            .contains("Board dimensions"));
         assert!(error.get("workspace").is_none());
 
         let (status, _) = local(
@@ -1312,7 +1328,10 @@ mod tests {
             .uri("/api/state")
             .body(Body::empty())
             .unwrap();
-        assert_eq!(call_router(app, direct).await.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            call_router(app, direct).await.status(),
+            StatusCode::NOT_FOUND
+        );
     }
 
     #[tokio::test]

@@ -922,7 +922,10 @@ mod tests {
         let saved = std::fs::read_to_string(dir.join("aquagrid_presets.json")).unwrap();
         assert!(!saved.contains("workspaces"));
         assert_eq!(store.load().unwrap().shared_presets, builtin_puzzles());
-        assert_eq!(std::fs::read_to_string(legacy_path).unwrap(), legacy.to_string());
+        assert_eq!(
+            std::fs::read_to_string(legacy_path).unwrap(),
+            legacy.to_string()
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
