@@ -1,8 +1,10 @@
-use crate::history::{Branch, Checkpoint, HistoryEntry, PuzzleSession};
+use crate::history::{Branch, Checkpoint, HistoryEntry, MergeBase, PuzzleSession};
 use crate::model::{BoardState, Coord, PlayerCell, PuzzleDef};
 use crate::solver::{solve_puzzle, SolveResult};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs::File;
+use std::io::{BufReader, ErrorKind};
 use std::path::{Path, PathBuf};
 
 fn default_version() -> u32 {
@@ -212,6 +214,10 @@ pub struct CompactBranch {
     pub parent_branch_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_step_index: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fork_board: Option<CompactBoard>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub merge_bases: BTreeMap<String, CompactBoard>,
     pub board: CompactBoard,
 }
 
@@ -371,6 +377,20 @@ pub fn export_game_json(session: &PuzzleSession) -> String {
             name: b.name.clone(),
             parent_branch_id: b.parent_branch_id.clone(),
             parent_step_index: b.parent_step_index,
+            fork_board: b
+                .fork_board
+                .as_ref()
+                .map(|board| encode_board(&session.puzzle, board)),
+            merge_bases: b.timeline[..=b.cursor]
+                .iter()
+                .flat_map(|entry| &entry.merges)
+                .map(|merge| {
+                    (
+                        merge.source_id.clone(),
+                        encode_board(&session.puzzle, &merge.board),
+                    )
+                })
+                .collect(),
             board: encode_board(&session.puzzle, b.current_board()),
         })
         .collect();
@@ -434,23 +454,42 @@ pub fn parse_game_json(raw: &str, id: impl Into<String>) -> Result<PuzzleSession
             name: "main".to_string(),
             parent_branch_id: None,
             parent_step_index: None,
+            fork_board: None,
             timeline: vec![HistoryEntry {
                 description: "Imported save".to_string(),
                 board,
+                merges: Vec::new(),
             }],
             cursor: 0,
         });
     } else {
         for cb in saved.branches {
             let board = decode_board(&puzzle, &cb.board)?;
+            let fork_board = cb
+                .fork_board
+                .as_ref()
+                .map(|board| decode_board(&puzzle, board))
+                .transpose()?;
+            let merges = cb
+                .merge_bases
+                .into_iter()
+                .map(|(source_id, board)| {
+                    Ok(MergeBase {
+                        source_id,
+                        board: decode_board(&puzzle, &board)?,
+                    })
+                })
+                .collect::<Result<Vec<_>, String>>()?;
             branches.push(Branch {
                 id: cb.id,
                 name: cb.name,
                 parent_branch_id: cb.parent_branch_id,
                 parent_step_index: cb.parent_step_index,
+                fork_board,
                 timeline: vec![HistoryEntry {
                     description: "Imported save".to_string(),
                     board,
+                    merges,
                 }],
                 cursor: 0,
             });
@@ -470,7 +509,7 @@ pub fn parse_game_json(raw: &str, id: impl Into<String>) -> Result<PuzzleSession
         });
     }
 
-    Ok(PuzzleSession::from_restored(
+    let session = PuzzleSession::from_restored(
         session_id,
         puzzle,
         saved.lazy_mode,
@@ -478,7 +517,9 @@ pub fn parse_game_json(raw: &str, id: impl Into<String>) -> Result<PuzzleSession
         branches,
         saved.active_branch_id,
         checkpoints,
-    ))
+    );
+    session.validate()?;
+    Ok(session)
 }
 
 /// Returns the ready-to-copy prompt for multimodal LLMs to transcribe a paper puzzle photo into JSON.
@@ -591,12 +632,9 @@ pub fn builtin_puzzles() -> Vec<PuzzleDef> {
     vec![p1, p2, p3]
 }
 
-fn default_preset_seq() -> usize {
-    1
-}
-
-/// Isolated solving workspace belonging to a single browser/client ID.
+/// A browser-owned workspace including full history for every solving session.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct WorkspaceState {
     pub active_session_id: String,
     pub sessions: Vec<PuzzleSession>,
@@ -605,14 +643,11 @@ pub struct WorkspaceState {
 
 impl WorkspaceState {
     pub fn from_presets(presets: &[PuzzleDef]) -> Self {
-        let mut list = if presets.is_empty() {
+        let list = if presets.is_empty() {
             builtin_puzzles()
         } else {
             presets.to_vec()
         };
-        if list.is_empty() {
-            list = builtin_puzzles();
-        }
         let sessions: Vec<PuzzleSession> = list
             .into_iter()
             .map(|p| {
@@ -627,138 +662,122 @@ impl WorkspaceState {
             next_puzzle_seq: 1,
         }
     }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.next_puzzle_seq == 0 || self.next_puzzle_seq > u32::MAX as usize {
+            return Err("Invalid puzzle session ID sequence".to_string());
+        }
+        let mut ids = BTreeSet::new();
+        for session in &self.sessions {
+            if session.id.is_empty() || !ids.insert(session.id.as_str()) {
+                return Err("Empty or duplicate puzzle session ID".to_string());
+            }
+            session.validate()?;
+        }
+        if !ids.contains(self.active_session_id.as_str()) {
+            return Err("Active puzzle session does not exist".to_string());
+        }
+        Ok(())
+    }
+
+    pub fn alloc_session_id(&mut self) -> String {
+        loop {
+            let id = format!("puzzle-{}", self.next_puzzle_seq);
+            self.next_puzzle_seq = self.next_puzzle_seq % u32::MAX as usize + 1;
+            if !self.sessions.iter().any(|session| session.id == id) {
+                return id;
+            }
+        }
+    }
 }
 
-/// Top-level persisted application state saved to the Docker volume.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AppPersistedState {
+/// Reads only the blank definitions from the separate catalog or an older volume.
+/// Serde skips progress fields even when reading the old combined file.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PresetCatalog {
     #[serde(default)]
     pub shared_presets: Vec<PuzzleDef>,
     #[serde(default)]
-    pub workspaces: BTreeMap<String, WorkspaceState>,
-    #[serde(default = "default_preset_seq")]
-    pub next_preset_seq: usize,
-    #[serde(default, skip_serializing)]
-    pub active_session_id: String,
-    #[serde(default, skip_serializing)]
-    pub sessions: Vec<PuzzleSession>,
-    #[serde(default, skip_serializing)]
-    pub next_puzzle_seq: usize,
+    next_preset_seq: usize,
 }
 
-impl AppPersistedState {
-    pub fn with_builtins() -> Self {
-        let presets = builtin_puzzles();
-        let mut workspaces = BTreeMap::new();
-        workspaces.insert(
-            "default".to_string(),
-            WorkspaceState::from_presets(&presets),
-        );
-        Self {
-            shared_presets: presets,
-            workspaces,
-            next_preset_seq: 1,
-            active_session_id: String::new(),
-            sessions: Vec::new(),
-            next_puzzle_seq: 1,
-        }
-    }
-
-    /// Migrates legacy single-workspace state files and ensures presets exist.
-    pub fn normalize(&mut self) {
-        if self.shared_presets.is_empty() {
-            self.shared_presets = builtin_puzzles();
-        }
-        if self.workspaces.is_empty() && !self.sessions.is_empty() {
-            let legacy_sessions = std::mem::take(&mut self.sessions);
-            for s in &legacy_sessions {
-                self.publish_preset(&s.puzzle);
-            }
-            let active_id = if legacy_sessions
-                .iter()
-                .any(|s| s.id == self.active_session_id)
-            {
-                std::mem::take(&mut self.active_session_id)
-            } else {
-                legacy_sessions[0].id.clone()
-            };
-            self.workspaces.insert(
-                "default".to_string(),
-                WorkspaceState {
-                    active_session_id: active_id,
-                    sessions: legacy_sessions,
-                    next_puzzle_seq: self.next_puzzle_seq.max(1),
-                },
-            );
-        }
-    }
-
-    /// Ensures `workspace_id` exists (seeded with `shared_presets`) and returns a mutable ref.
-    pub fn ensure_workspace_mut(&mut self, workspace_id: &str) -> &mut WorkspaceState {
-        if !self.workspaces.contains_key(workspace_id) {
-            let ws = WorkspaceState::from_presets(&self.shared_presets);
-            self.workspaces.insert(workspace_id.to_string(), ws);
-        }
-        self.workspaces
-            .get_mut(workspace_id)
-            .expect("workspace inserted above")
-    }
-
+impl PresetCatalog {
     /// Adds `puzzle` to `shared_presets` unless an identical grid/clues preset already exists.
-    pub fn publish_preset(&mut self, puzzle: &PuzzleDef) -> PuzzleDef {
-        if let Some(existing) = self.shared_presets.iter().find(|p| {
+    pub fn publish_preset(&mut self, puzzle: &PuzzleDef) -> bool {
+        if self.shared_presets.iter().any(|p| {
             p.width == puzzle.width
                 && p.height == puzzle.height
                 && p.col_clues == puzzle.col_clues
                 && p.row_clues == puzzle.row_clues
                 && p.houses == puzzle.houses
         }) {
-            return existing.clone();
+            return false;
         }
-        let id = format!("preset-{}", self.next_preset_seq);
-        self.next_preset_seq += 1;
+        let id = loop {
+            self.next_preset_seq = self.next_preset_seq % u32::MAX as usize + 1;
+            let id = format!("preset-{}", self.next_preset_seq);
+            if !self.shared_presets.iter().any(|p| p.id == id) {
+                break id;
+            }
+        };
         let mut preset = puzzle.clone();
         preset.id = id;
-        self.shared_presets.push(preset.clone());
-        preset
+        self.shared_presets.push(preset);
+        true
     }
 }
 
-/// Simple JSON-file persistence backend for Docker volume storage.
+/// JSON-file storage for shared blank puzzles. Never writes the legacy file.
 #[derive(Debug, Clone)]
-pub struct StateStore {
-    path: PathBuf,
+pub struct PresetStore {
+    dir: PathBuf,
 }
 
-impl StateStore {
+impl PresetStore {
     pub fn new(data_dir: impl AsRef<Path>) -> Self {
         Self {
-            path: data_dir.as_ref().join("aquagrid_state.json"),
+            dir: data_dir.as_ref().to_path_buf(),
         }
     }
 
-    pub fn load_or_init(&self) -> AppPersistedState {
-        if let Ok(raw) = std::fs::read_to_string(&self.path) {
-            if let Ok(mut parsed) = serde_json::from_str::<AppPersistedState>(&raw) {
-                parsed.normalize();
-                if !parsed.workspaces.is_empty() || !parsed.shared_presets.is_empty() {
-                    return parsed;
+    pub fn load(&self) -> Result<PresetCatalog, String> {
+        let mut catalog = match File::open(self.dir.join("aquagrid_presets.json")) {
+            Ok(file) => Self::read_catalog(file)?,
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                match File::open(self.dir.join("aquagrid_state.json")) {
+                    Ok(file) => Self::read_catalog(file)?,
+                    Err(error) if error.kind() == ErrorKind::NotFound => PresetCatalog::default(),
+                    Err(error) => return Err(format!("Failed to open legacy catalog: {error}")),
                 }
             }
+            Err(error) => return Err(format!("Failed to open preset catalog: {error}")),
+        };
+        let mut presets = builtin_puzzles();
+        let mut ids: BTreeSet<_> = presets.iter().map(|p| p.id.clone()).collect();
+        for preset in catalog.shared_presets.drain(..) {
+            preset.validate()?;
+            if ids.insert(preset.id.clone()) && !preset.id.is_empty() {
+                presets.push(preset);
+            }
         }
-        AppPersistedState::with_builtins()
+        catalog.shared_presets = presets;
+        Ok(catalog)
     }
 
-    pub fn save(&self, state: &AppPersistedState) -> Result<(), String> {
-        if let Some(parent) = self.path.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("Failed to create data directory: {e}"))?;
-        }
-        let tmp = self.path.with_extension("json.tmp");
-        let payload = serde_json::to_string_pretty(state)
-            .map_err(|e| format!("Failed to serialize state: {e}"))?;
-        std::fs::write(&tmp, payload).map_err(|e| format!("Failed to write state: {e}"))?;
-        std::fs::rename(&tmp, &self.path).map_err(|e| format!("Failed to commit state file: {e}"))
+    fn read_catalog(file: File) -> Result<PresetCatalog, String> {
+        serde_json::from_reader(BufReader::new(file))
+            .map_err(|e| format!("Failed to read preset catalog: {e}"))
+    }
+
+    pub fn save(&self, catalog: &PresetCatalog) -> Result<(), String> {
+        std::fs::create_dir_all(&self.dir)
+            .map_err(|e| format!("Failed to create preset directory: {e}"))?;
+        let path = self.dir.join("aquagrid_presets.json");
+        let tmp = path.with_extension("json.tmp");
+        let payload = serde_json::to_vec_pretty(catalog)
+            .map_err(|e| format!("Failed to serialize presets: {e}"))?;
+        std::fs::write(&tmp, payload).map_err(|e| format!("Failed to write presets: {e}"))?;
+        std::fs::rename(&tmp, path).map_err(|e| format!("Failed to commit preset catalog: {e}"))
     }
 }
 
@@ -873,77 +892,40 @@ mod tests {
     }
 
     #[test]
-    fn workspaces_stay_isolated_while_sharing_presets() {
-        let mut state = AppPersistedState::with_builtins();
-        let custom = PuzzleDef::new(
-            "tmp",
-            "Shared 4x4",
-            4,
-            4,
-            vec![1, 0, 1, 1],
-            vec![1, 1, 0, 1],
-            [Coord::new(0, 1), Coord::new(1, 3), Coord::new(3, 1)],
-        );
-        let published = state.publish_preset(&custom);
-        assert_eq!(state.shared_presets.len(), 4);
-        assert_eq!(published.title, "Shared 4x4");
-
-        // Deduplicates identical presets.
-        let dup = state.publish_preset(&custom);
-        assert_eq!(dup.id, published.id);
-        assert_eq!(state.shared_presets.len(), 4);
-
-        // New workspace starts with all shared presets as independent sessions.
-        let ws_a = state.ensure_workspace_mut("alice").clone();
-        let ws_b = state.ensure_workspace_mut("bob").clone();
-        assert_eq!(ws_a.sessions.len(), 4);
-        assert_eq!(ws_b.sessions.len(), 4);
-    }
-
-    #[test]
-    fn legacy_state_migrates_to_default_workspace_and_shared_presets() {
-        use crate::history::BoardAction;
-
+    fn catalog_reads_legacy_presets_and_writes_only_blank_definitions() {
+        let dir = std::env::temp_dir().join(format!("aquagrid-catalog-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let store = PresetStore::new(&dir);
         let p = PuzzleDef::new(
-            "puzzle-1",
-            "Legacy Custom",
+            "preset-2",
+            "Legacy preset",
             4,
             4,
             vec![1, 0, 1, 1],
             vec![1, 1, 0, 1],
             [Coord::new(0, 1), Coord::new(1, 3), Coord::new(3, 1)],
         );
-        let mut session = PuzzleSession::new("puzzle-1", p.clone());
-        session.apply_action(BoardAction::SetCell {
-            coord: Coord::new(0, 0),
-            mark: PlayerCell::Tank,
+        let legacy = serde_json::json!({
+            "shared_presets": [p],
+            "next_preset_seq": 2,
+            "workspaces": { "private": "ignored progress" }
         });
+        let legacy_path = dir.join("aquagrid_state.json");
+        std::fs::write(&legacy_path, legacy.to_string()).unwrap();
 
-        let legacy_json = serde_json::json!({
-            "active_session_id": "puzzle-1",
-            "sessions": [session],
-            "next_puzzle_seq": 2
-        })
-        .to_string();
+        let mut catalog = store.load().unwrap();
+        assert_eq!(catalog.shared_presets.len(), 4);
+        assert!(!catalog.publish_preset(&p));
+        catalog.shared_presets.retain(|preset| preset != &p);
+        store.save(&catalog).unwrap();
 
-        let mut parsed: AppPersistedState =
-            serde_json::from_str(&legacy_json).expect("legacy JSON must parse");
-        parsed.normalize();
-
-        let default_ws = parsed
-            .workspaces
-            .get("default")
-            .expect("default workspace must exist");
-        assert_eq!(default_ws.active_session_id, "puzzle-1");
+        let saved = std::fs::read_to_string(dir.join("aquagrid_presets.json")).unwrap();
+        assert!(!saved.contains("workspaces"));
+        assert_eq!(store.load().unwrap().shared_presets, builtin_puzzles());
         assert_eq!(
-            default_ws.sessions[0]
-                .current_board()
-                .get(&p, Coord::new(0, 0)),
-            PlayerCell::Tank
+            std::fs::read_to_string(legacy_path).unwrap(),
+            legacy.to_string()
         );
-        assert!(parsed
-            .shared_presets
-            .iter()
-            .any(|pr| pr.title == "Legacy Custom"));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

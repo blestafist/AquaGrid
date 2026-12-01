@@ -37,6 +37,36 @@ jobs:
       - name: Run clippy
         run: cargo clippy --all-targets -- -D warnings
 
+  browser:
+    name: Browser workspace & responsive layouts
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run browser smoke tests
+        run: |
+          npm install --no-save playwright@1.58.2
+          npx playwright install --with-deps chromium
+          cargo build
+          export AQUAGRID_ADDR=127.0.0.1:8080 AQUAGRID_DATA_DIR="$RUNNER_TEMP/aquagrid"
+          target/debug/aquagrid &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for attempt in {1..20}; do
+            curl --fail --silent "$AQUAGRID_ADDR" >/dev/null && break
+            sleep 1
+          done
+          node tests/browser.mjs
+      - name: Upload desktop and mobile captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aquagrid-browser-captures
+          path: browser-captures/
   docker:
     name: Docker Build & Push GHCR
     runs-on: ubuntu-latest

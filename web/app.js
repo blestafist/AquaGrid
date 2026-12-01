@@ -1,12 +1,25 @@
 (() => {
   "use strict";
 
+  const { t, apply: applyLanguage } = window.aquaI18n;
+  const storage = window.aquaStorage;
+  let localProgress = null;
+  let requestQueue = Promise.resolve();
+  const toolHints = {
+    tank: "Select a cell to place or remove a tank.",
+    excluded: "Mark cells that cannot hold a tank.",
+    note: "Mark cells that might hold a tank.",
+    link: "Select a house, then select an adjacent cell.",
+    empty: "Select cells to clear their marks.",
+  };
+
   const state = {
     view: null,
     tool: "tank", // "tank" | "excluded" | "note" | "link" | "empty"
     hoverCoord: null,
     dragPaint: null, // { mark, coords: Set<string> }
     linkDragSource: null, // { row, col, isHouse }
+    linkStart: null, // selected house or tank for click, touch and keyboard linking
     verifyOverlay: null, // { wrongTanks: Set, wrongExclusions: Set, wrongLinks: Set }
     hintCoord: null,
     snackbarTimer: null,
@@ -43,7 +56,7 @@
 
   function showSnackbar(message) {
     const el = document.getElementById("snackbar");
-    el.textContent = message;
+    el.textContent = t(message);
     el.classList.remove("hidden");
     if (state.snackbarTimer) clearTimeout(state.snackbarTimer);
     state.snackbarTimer = setTimeout(() => el.classList.add("hidden"), 3400);
@@ -52,12 +65,11 @@
   function showStatusBanner(kind, message) {
     const el = document.getElementById("statusBanner");
     el.className = `status-banner ${kind}`;
-    el.textContent = message;
-    el.classList.remove("hidden");
+    el.textContent = t(message);
   }
 
   function hideStatusBanner() {
-    document.getElementById("statusBanner").classList.add("hidden");
+    document.getElementById("statusBanner").textContent = "";
   }
 
   function getWorkspaceId() {
@@ -73,37 +85,69 @@
     return ws;
   }
 
-  function setWorkspaceId(ws) {
+  function cleanWorkspaceId(ws) {
     const clean = String(ws || "")
       .trim()
       .replace(/[^a-zA-Z0-9_-]/g, "")
       .slice(0, 48);
-    if (!clean) return false;
-    localStorage.setItem("aquagrid_workspace_id", clean);
-    return true;
+    return clean;
   }
 
-  async function api(path, options = {}) {
-    const resp = await fetch(path, {
-      headers: {
-        "Content-Type": "application/json",
-        "X-AquaGrid-Workspace": getWorkspaceId(),
-      },
-      ...options,
-    });
+  async function readResponse(resp) {
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      throw new Error(data.error || `Request failed (${resp.status})`);
+      throw new Error(data.error || t("Request failed ({status})", { status: resp.status }));
     }
     return data;
   }
 
+  function enqueue(task) {
+    const pending = requestQueue.then(task);
+    requestQueue = pending.catch(() => {});
+    return pending;
+  }
+
+  async function requestLocal(progress, path, { method = "GET", body } = {}) {
+    const { data, workspace } = await readResponse(await fetch("/api/local", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path, method, body: body === undefined ? null : JSON.parse(body), workspace_id: progress.id, workspace: progress.snapshot }),
+      cache: "no-store",
+    }));
+    const view = data?.view || data;
+    if (workspace != null && (progress.snapshot == null || (method !== "GET" && view?.puzzle && Array.isArray(view.sessions)))) {
+      await storage.save(progress.id, workspace, progress.revision);
+      progress.snapshot = workspace;
+      progress.revision++;
+    }
+    if (view?.puzzle && Array.isArray(view.sessions)) view.workspace_id = progress.id;
+    return data;
+  }
+
+  function api(path, options = {}) {
+    const id = getWorkspaceId();
+    return enqueue(() => {
+      if (!localProgress || localProgress.id !== id) throw new Error(t("Open a workspace before continuing."));
+      return requestLocal(localProgress, path, options);
+    });
+  }
+
+  function openWorkspace(id) {
+    return enqueue(async () => {
+      const saved = await storage.get(id);
+      const progress = { id, snapshot: saved?.snapshot ?? null, revision: saved?.revision ?? 0 };
+      const view = await requestLocal(progress, "/api/state");
+      localStorage.setItem("aquagrid_workspace_id", id);
+      localProgress = progress;
+      applyView(view);
+    });
+  }
+
   async function loadInitial() {
     try {
-      const view = await api("/api/state");
-      applyView(view);
+      await openWorkspace(getWorkspaceId());
     } catch (err) {
-      showSnackbar(err.message);
+      showStatusBanner("warning", err.message);
     }
   }
 
@@ -112,6 +156,7 @@
     if (clearOverlays) {
       state.verifyOverlay = null;
       state.hintCoord = null;
+      state.linkStart = null;
     }
     renderAll();
   }
@@ -129,128 +174,149 @@
   }
 
   function renderTopBar(v) {
-    const select = document.getElementById("puzzleSelect");
-    select.innerHTML = "";
+    const list = document.getElementById("localPuzzlesList");
+    list.replaceChildren();
     for (const s of v.sessions) {
-      const opt = document.createElement("option");
-      opt.value = s.id;
-      const doneMark = s.is_solved ? "✓ " : "";
-      opt.textContent = `${doneMark}${s.title} (${s.width}×${s.height}) [${s.tanks_placed}/${s.total_houses}]`;
-      if (s.id === v.active_session_id) opt.selected = true;
-      select.appendChild(opt);
+      const active = s.id === v.active_session_id;
+      const item = libraryEntry(s, `${s.width} × ${s.height} · ${s.tanks_placed}/${s.total_houses} · ${t(s.is_solved ? "Solved" : "In progress")}`);
+      item.classList.toggle("active", active);
+      item.lastElementChild.append(makeBtn(active ? "Resume" : "Open", "md-btn-tonal", () => selectPuzzle(s.id)));
+      list.append(item);
     }
     document.getElementById("btnDeletePuzzle").disabled = v.sessions.length <= 1;
-    document.getElementById("btnWorkspaceChip").textContent = `WS: ${v.workspace_id}`;
+    document.getElementById("workspaceName").textContent = `${t("Current workspace")}: ${v.workspace_id}`;
     renderPresetsModal(v);
   }
 
   function renderPresetsModal(v) {
-    const pList = document.getElementById("sharedPresetsList");
-    if (!pList) return;
-    pList.innerHTML = "";
-    for (const p of v.shared_presets || []) {
-      const item = document.createElement("div");
-      item.className = "wt-item";
-      const badge = p.is_builtin ? "Built-in" : "Shared";
-      item.innerHTML = `
-        <div class="wt-top">
-          <span class="wt-name">${escapeHtml(p.title)} (${p.width}×${p.height})</span>
-          <span class="wt-meta">${p.houses_count} houses · ${badge}</span>
-        </div>
-        <div class="wt-actions"></div>
-      `;
-      const actions = item.querySelector(".wt-actions");
-      actions.appendChild(
-        makeBtn("Open / Play", "md-btn-tonal md-btn-sm", () => startPreset(p.id, false))
-      );
-      actions.appendChild(
-        makeBtn("New Copy", "md-btn-outlined md-btn-sm", () => startPreset(p.id, true))
-      );
-      if (!p.is_builtin) {
-        actions.appendChild(
-          makeBtn("Delete", "md-btn-text md-btn-sm", () => deletePreset(p.id))
-        );
-      }
-      pList.appendChild(item);
-    }
-
+    renderCatalog(v);
     const wList = document.getElementById("workspacesList");
-    if (!wList) return;
-    wList.innerHTML = "";
-    for (const w of v.available_workspaces || []) {
-      const item = document.createElement("div");
-      const isCur = w.id === v.workspace_id;
-      item.className = "wt-item" + (isCur ? " active" : "");
-      item.innerHTML = `
-        <div class="wt-top">
-          <span class="wt-name">${escapeHtml(w.id)}</span>
-          <span class="wt-meta">${escapeHtml(w.active_title)} (${w.tanks_placed}/${w.total_houses}t) · ${w.sessions_count} puzzle(s)</span>
-        </div>
-        <div class="wt-actions"></div>
-      `;
-      const actions = item.querySelector(".wt-actions");
-      if (isCur) {
-        const badge = document.createElement("span");
-        badge.className = "md-chip";
-        badge.textContent = "Current workspace";
-        actions.appendChild(badge);
-      } else {
-        actions.appendChild(
-          makeBtn("Switch to this", "md-btn-tonal md-btn-sm", () => switchWorkspace(w.id))
-        );
-      }
-      wList.appendChild(item);
+    storage.keys().then((ids) => {
+      if (state.view !== v) return;
+      wList.replaceChildren(...ids.filter((id) => id !== v.workspace_id).map((id) => {
+        const item = document.createElement("div");
+        item.className = "wt-item wt-top";
+        const label = document.createElement("span");
+        label.className = "wt-name";
+        label.textContent = id;
+        item.append(label, makeBtn("Switch", "md-btn-tonal md-btn-sm", () => switchWorkspace(id)));
+        return item;
+      }));
+    }).catch((err) => showSnackbar(err.message));
+  }
+
+  function libraryEntry(puzzle, description) {
+    const item = document.createElement("article");
+    item.className = "catalog-entry";
+    item.innerHTML = '<div><h3></h3><p class="muted-text"></p></div><div class="wt-actions"></div>';
+    item.querySelector("h3").textContent = puzzle.title;
+    item.querySelector("p").textContent = description;
+    return item;
+  }
+
+  function renderCatalog(v) {
+    const pList = document.getElementById("sharedPresetsList");
+    const query = document.getElementById("presetSearch").value.trim().toLocaleLowerCase();
+    const puzzles = (v.shared_presets || []).filter((p) => p.title.toLocaleLowerCase().includes(query));
+    pList.replaceChildren();
+    if (!puzzles.length) {
+      const message = document.createElement("p");
+      message.className = "muted-text";
+      message.textContent = t(query ? "No puzzles match your search." : "No shared presets yet.");
+      pList.append(message);
+    }
+    for (const p of puzzles) {
+      const badge = p.is_builtin ? t("Built-in") : t("Shared");
+      const item = libraryEntry(p, `${p.width} × ${p.height} · ${t("Houses: {count}", { count: p.houses_count })} · ${badge}`);
+      item.lastElementChild.append(
+        makeBtn("Add & play", "md-btn-tonal", () => startPreset(p.id)),
+        makeBtn("Download puzzle", "md-btn-text", () => downloadPreset(p.id)),
+      );
+      pList.append(item);
     }
   }
 
-  async function startPreset(presetId, fresh) {
+  async function selectPuzzle(id) {
     try {
-      applyView(
-        await api("/api/presets/start", {
+      if (state.view?.active_session_id !== id) {
+        applyView(await api("/api/sessions/select", {
           method: "POST",
-          body: JSON.stringify({ preset_id: presetId, fresh }),
-        })
-      );
-      document.getElementById("modalPresets").classList.add("hidden");
-      showSnackbar(fresh ? "Started fresh copy in your workspace" : "Opened puzzle in your workspace");
+          body: JSON.stringify({ session_id: id }),
+        }));
+      }
+      document.getElementById("modalPresets").close();
     } catch (err) {
       showSnackbar(err.message);
     }
   }
 
-  async function deletePreset(presetId) {
+  async function startPreset(presetId) {
     try {
-      applyView(await api(`/api/presets/${encodeURIComponent(presetId)}`, { method: "DELETE" }), false);
-      showSnackbar("Shared preset deleted");
+      applyView(
+        await api("/api/presets/start", {
+          method: "POST",
+          body: JSON.stringify({ preset_id: presetId, fresh: false }),
+        })
+      );
+      document.getElementById("modalPresets").close();
+      showSnackbar("Opened puzzle in your workspace");
+    } catch (err) {
+      showSnackbar(err.message);
+    }
+  }
+
+  async function downloadPreset(presetId) {
+    try {
+      const { filename, json } = await readResponse(await fetch(`/api/presets/${encodeURIComponent(presetId)}`));
+      downloadJsonFile(filename, json);
     } catch (err) {
       showSnackbar(err.message);
     }
   }
 
   async function switchWorkspace(wsId) {
-    if (!setWorkspaceId(wsId)) {
+    const id = cleanWorkspaceId(wsId);
+    if (!id) {
       showSnackbar("Invalid workspace ID");
       return;
     }
-    await loadInitial();
-    document.getElementById("modalPresets").classList.add("hidden");
-    showSnackbar(`Switched to workspace '${getWorkspaceId()}'`);
+    try {
+      await openWorkspace(id);
+      document.getElementById("modalPresets").close();
+      showSnackbar(t("Switched to workspace {name}", { name: id }));
+    } catch (err) {
+      showSnackbar(err.message);
+    }
   }
 
   function renderToolbar(v) {
     document.querySelectorAll(".seg-btn").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.tool === state.tool);
+      const active = btn.dataset.tool === state.tool;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
     });
-    document.getElementById("btnUndo").disabled = !v.can_undo;
-    document.getElementById("btnRedo").disabled = !v.can_redo;
+    document.getElementById("boardHint").textContent = t(state.linkStart ? "Select an adjacent cell to finish the link, or press Escape to cancel." : toolHints[state.tool]);
+    document.getElementById("btnUndo").disabled = !v?.can_undo;
+    document.getElementById("btnRedo").disabled = !v?.can_redo;
+  }
+
+  function chooseTool(tool) {
+    state.tool = tool;
+    state.linkStart = null;
+    document.querySelector(".link-source")?.classList.remove("link-source");
+    renderToolbar(state.view);
   }
 
   function renderMetaAndStatus(v) {
     const totalTanks = v.row_tank_counts.reduce((a, b) => a + b, 0);
-    document.getElementById("metaTitle").textContent = `${v.puzzle.title} (${v.puzzle.width}×${v.puzzle.height})`;
-    document.getElementById("metaProgress").textContent = `Tanks: ${totalTanks} / ${v.puzzle.houses.length}`;
+    document.getElementById("metaTitle").textContent = v.puzzle.title;
+    document.getElementById("metaSize").textContent = `${v.puzzle.width} × ${v.puzzle.height}`;
+    document.getElementById("metaProgress").textContent = `${totalTanks} / ${v.puzzle.houses.length}`;
+    const progress = document.getElementById("tankProgress");
+    progress.max = v.puzzle.houses.length || 1;
+    progress.value = totalTanks;
     const activeBranch = v.branches.find((b) => b.id === v.active_branch_id);
-    document.getElementById("metaBranch").textContent = `Branch: ${activeBranch ? activeBranch.name : "main"}`;
+    document.getElementById("metaBranch").textContent = `${t("Branch")}: ${activeBranch ? activeBranch.name : "main"}`;
 
     if (v.is_solved) {
       showStatusBanner("success", "Solved! Every house is paired 1-to-1 and all clues & spacing rules match.");
@@ -271,10 +337,12 @@
 
   function renderGrid(v) {
     const { width, height } = v.puzzle;
-    const cellSize = width > 15 || height > 15 ? 36 : width > 11 || height > 11 ? 40 : 46;
-    document.documentElement.style.setProperty("--cell-size", `${cellSize}px`);
-
     const gridEl = document.getElementById("boardGrid");
+    const focused = gridEl.contains(document.activeElement) ? document.activeElement.dataset.position : null;
+    const previousPosition = gridEl.querySelector('[tabindex="0"]')?.dataset.position;
+    const scroll = gridEl.closest(".puzzle-scroll");
+    scroll.style.setProperty("--board-cols", width + 1);
+    scroll.style.setProperty("--cell-max", width > 15 || height > 15 ? "37px" : "46px");
     gridEl.style.gridTemplateColumns = `repeat(${width + 1}, var(--cell-size))`;
     gridEl.innerHTML = "";
 
@@ -284,6 +352,27 @@
     );
     const conflictRows = new Set(v.conflict_mode ? v.conflicts.conflict_rows : []);
     const conflictCols = new Set(v.conflict_mode ? v.conflicts.conflict_cols : []);
+    const linked = new Set(normalizeLinkEntries(v.board.links).flatMap((coords) => coords.map((c) => keyOf(c.row, c.col))));
+
+    function setupGridButton(button, row, col, label) {
+      button.type = "button";
+      button.dataset.position = keyOf(row, col);
+      button.tabIndex = -1;
+      button.setAttribute("aria-label", label);
+    }
+
+    function makeClue(row, col, target, placed, crossed, conflict, label) {
+      const clue = document.createElement("button");
+      clue.className = "clue-cell";
+      clue.classList.toggle("satisfied", placed === target);
+      clue.classList.toggle("crossed", crossed);
+      clue.classList.toggle("conflict", conflict);
+      clue.innerHTML = `<span>${target}</span><span class="clue-sub">${placed}/${target}</span>`;
+      clue.title = `${label}: ${placed}/${target} · ${t("Select to cross off")}`;
+      setupGridButton(clue, row, col, `${label}: ${placed}/${target}${conflict ? `, ${t("Conflict")}` : ""}`);
+      clue.setAttribute("aria-pressed", crossed);
+      return clue;
+    }
 
     // Corner cell
     const corner = document.createElement("div");
@@ -292,44 +381,28 @@
 
     // Top column clues
     for (let c = 0; c < width; c++) {
-      const clue = document.createElement("div");
-      const target = v.puzzle.col_clues[c];
-      const placed = v.col_tank_counts[c];
-      const isCrossed = v.board.crossed_cols[c];
-      clue.className = "clue-cell";
-      if (placed === target) clue.classList.add("satisfied");
-      if (isCrossed) clue.classList.add("crossed");
-      if (conflictCols.has(c)) clue.classList.add("conflict");
-      clue.innerHTML = `<span>${target}</span><span class="clue-sub">${placed}/${target}</span>`;
-      clue.title = `Column ${c + 1}: ${placed} of ${target} tanks (click to cross off)`;
+      const clue = makeClue(-1, c, v.puzzle.col_clues[c], v.col_tank_counts[c], v.board.crossed_cols[c], conflictCols.has(c), `${t("Column")} ${c + 1}`);
       clue.addEventListener("click", () => sendAction({ type: "toggle_col_crossed", col: c }));
       gridEl.appendChild(clue);
     }
 
     // Rows
     for (let r = 0; r < height; r++) {
-      const rowClue = document.createElement("div");
-      const target = v.puzzle.row_clues[r];
-      const placed = v.row_tank_counts[r];
-      const isCrossed = v.board.crossed_rows[r];
-      rowClue.className = "clue-cell";
-      if (placed === target) rowClue.classList.add("satisfied");
-      if (isCrossed) rowClue.classList.add("crossed");
-      if (conflictRows.has(r)) rowClue.classList.add("conflict");
-      rowClue.innerHTML = `<span>${target}</span><span class="clue-sub">${placed}/${target}</span>`;
-      rowClue.title = `Row ${r + 1}: ${placed} of ${target} tanks (click to cross off)`;
+      const rowClue = makeClue(r, -1, v.puzzle.row_clues[r], v.row_tank_counts[r], v.board.crossed_rows[r], conflictRows.has(r), `${t("Row")} ${r + 1}`);
       rowClue.addEventListener("click", () => sendAction({ type: "toggle_row_crossed", row: r }));
       gridEl.appendChild(rowClue);
 
       for (let c = 0; c < width; c++) {
         const k = keyOf(r, c);
-        const cell = document.createElement("div");
+        const cell = document.createElement("button");
         cell.className = "grid-cell";
         cell.dataset.row = String(r);
         cell.dataset.col = String(c);
 
         const isHouse = houses.has(k);
         const mark = getCellMark(v, r, c);
+        const markLabel = isHouse ? "House" : { tank: "Tank", excluded: "Mark X", note: "Note", empty: "Empty" }[mark];
+        setupGridButton(cell, r, c, `${t("Row")} ${r + 1}, ${t("Column")} ${c + 1}: ${t(markLabel)}${linked.has(k) ? `, ${t("Linked")}` : ""}${conflictCells.has(k) ? `, ${t("Conflict")}` : ""}`);
 
         if (isHouse) {
           cell.classList.add("house-cell");
@@ -365,11 +438,8 @@
         if (state.hintCoord && state.hintCoord === k) {
           cell.classList.add("hint-highlight");
         }
-        if (
-          state.linkDragSource &&
-          state.linkDragSource.row === r &&
-          state.linkDragSource.col === c
-        ) {
+        const source = state.linkDragSource || state.linkStart;
+        if (source?.row === r && source.col === c) {
           cell.classList.add("link-source");
         }
 
@@ -377,20 +447,24 @@
       }
     }
 
-    requestAnimationFrame(() => renderLinks(v));
+    const entry = gridEl.querySelector(`[data-position="${focused || previousPosition || "0,0"}"]`) || gridEl.querySelector(".grid-cell");
+    if (entry) {
+      entry.tabIndex = 0;
+      if (focused) entry.focus({ preventScroll: true });
+    }
+    requestAnimationFrame(() => { if (state.view === v) renderLinks(v); });
   }
 
   function renderLinks(v) {
     const svg = document.getElementById("linkOverlay");
     const container = document.getElementById("boardContainer");
     const cRect = container.getBoundingClientRect();
+    svg.setAttribute("width", cRect.width);
+    svg.setAttribute("height", cRect.height);
     svg.setAttribute("viewBox", `0 0 ${cRect.width} ${cRect.height}`);
     svg.innerHTML = "";
 
     const links = v.board.links || {};
-    // BoardState.links serializes BTreeMap<Coord, Coord>; in JSON keys may be objects or strings depending on serde.
-    // Wait: serde_json serializes BTreeMap<Coord, Coord> as map or wait — Coord is a struct!
-    // Let's handle both entries array or object keys safely.
     const pairs = normalizeLinkEntries(links);
 
     for (const [tank, house] of pairs) {
@@ -424,6 +498,7 @@
   }
 
   function renderSidebar(v) {
+    document.getElementById("mergeFeedback").textContent = "";
     document.getElementById("toggleConflict").checked = v.conflict_mode;
     document.getElementById("toggleLazy").checked = v.lazy_mode;
 
@@ -435,7 +510,7 @@
         .map((m) => `<li>${escapeHtml(m)}</li>`)
         .join("");
       const extra = v.conflicts.messages.length > 6 ? `<li>…and ${v.conflicts.messages.length - 6} more</li>` : "";
-      conflictBox.innerHTML = `<strong>${v.conflicts.messages.length} conflict(s) detected:</strong><ul>${listHtml}${extra}</ul>`;
+      conflictBox.innerHTML = `<strong>${t("Conflicts: {count}", { count: v.conflicts.messages.length })}</strong><ul>${listHtml}${extra}</ul>`;
     } else {
       conflictBox.classList.add("hidden");
       conflictBox.innerHTML = "";
@@ -443,8 +518,8 @@
 
     const activeBranch = v.branches.find((b) => b.id === v.active_branch_id);
     document.getElementById("stepBadge").textContent = activeBranch
-      ? `Step ${activeBranch.cursor} / ${activeBranch.total_steps - 1}`
-      : "Step 0";
+      ? t("Step {current} / {total}", { current: activeBranch.cursor, total: activeBranch.total_steps - 1 })
+      : t("Step 0");
 
     // Branches list
     const bList = document.getElementById("branchesList");
@@ -459,7 +534,7 @@
       item.innerHTML = `
         <div class="wt-top">
           <span class="wt-name">${escapeHtml(b.name)}</span>
-          <span class="wt-meta">step ${b.cursor}/${b.total_steps - 1}${escapeHtml(parentInfo)}</span>
+          <span class="wt-meta">${t("Step {current} / {total}", { current: b.cursor, total: b.total_steps - 1 })}${escapeHtml(parentInfo)}</span>
         </div>
         <div class="wt-actions"></div>
       `;
@@ -471,11 +546,14 @@
       } else {
         const curBadge = document.createElement("span");
         curBadge.className = "md-chip";
-        curBadge.textContent = "Active worktree";
+        curBadge.textContent = t("Active branch");
         actions.appendChild(curBadge);
       }
 
       if (b.id !== "main" && v.branches.length > 1) {
+        if (v.branches.some((branch) => branch.id === "main")) {
+          actions.append(makeBtn("Merge into main", "md-btn-outlined md-btn-sm", () => mergeBranch(b)));
+        }
         const delBtn = makeBtn("Delete", "md-btn-text md-btn-sm", () => deleteBranch(b.id));
         actions.appendChild(delBtn);
       }
@@ -486,7 +564,7 @@
     const cpList = document.getElementById("checkpointsList");
     cpList.innerHTML = "";
     if (v.checkpoints.length === 0) {
-      cpList.innerHTML = `<div class="muted-text">No checkpoints yet. Save one before trying a guess.</div>`;
+      cpList.innerHTML = `<div class="muted-text">${t("No checkpoints yet. Save one before trying a guess.")}</div>`;
     } else {
       for (const cp of v.checkpoints) {
         const item = document.createElement("div");
@@ -506,7 +584,7 @@
           makeBtn("Fork Worktree", "md-btn-outlined md-btn-sm", () => restoreCheckpoint(cp.id, true))
         );
         actions.appendChild(
-          makeBtn("✕", "md-btn-text md-btn-sm", () => deleteCheckpoint(cp.id))
+          makeBtn("Delete", "md-btn-text md-btn-sm", () => deleteCheckpoint(cp.id))
         );
         cpList.appendChild(item);
       }
@@ -534,7 +612,7 @@
   function makeBtn(label, cls, onClick) {
     const btn = document.createElement("button");
     btn.className = `md-btn ${cls}`;
-    btn.textContent = label;
+    btn.textContent = t(label);
     btn.addEventListener("click", onClick);
     return btn;
   }
@@ -547,6 +625,15 @@
       .replace(/"/g, "&quot;");
   }
 
+  function downloadJsonFile(filename, text) {
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   async function sendAction(action) {
     try {
       const view = await api("/api/action", {
@@ -554,8 +641,11 @@
         body: JSON.stringify(action),
       });
       applyView(view);
+      return true;
     } catch (err) {
       showSnackbar(err.message);
+      if (state.view) renderGrid(state.view);
+      return false;
     }
   }
 
@@ -610,6 +700,21 @@
     }
   }
 
+  async function mergeBranch(branch) {
+    if (!window.confirm(t("Merge {name} into main? The source branch will be kept.", { name: branch.name }))) return;
+    try {
+      applyView(await api("/api/branches/merge", {
+        method: "POST",
+        body: JSON.stringify({ branch_id: branch.id }),
+      }));
+      showSnackbar(t("Merged {name} into main.", { name: branch.name }));
+    } catch (err) {
+      const cell = /^Merge conflict at row (\d+), column (\d+)\./.exec(err.message);
+      const message = cell ? t("Both branches changed row {row}, column {col} differently. Nothing was merged.", { row: cell[1], col: cell[2] }) : t(err.message);
+      document.getElementById("mergeFeedback").textContent = message;
+    }
+  }
+
   async function restoreCheckpoint(id, asNewBranch) {
     try {
       const nameInput = document.getElementById("inputCheckpointName").value.trim();
@@ -642,14 +747,74 @@
   }
 
   // Board Pointer / Drag Interactions
+  function finishLink(src, dst) {
+    if (src.row === dst.row && src.col === dst.col && !src.isHouse) {
+      sendAction({ type: "set_link", tank: dst, house: null });
+      return true;
+    }
+    if (!isOrtho(src, dst)) return false;
+    const dstIsHouse = buildHouseSet(state.view).has(keyOf(dst.row, dst.col));
+    if (src.isHouse === dstIsHouse) return false;
+    const origin = { row: src.row, col: src.col };
+    const tank = src.isHouse ? dst : origin;
+    const house = src.isHouse ? origin : dst;
+    const link = () => sendAction({ type: "set_link", tank, house });
+    if (getCellMark(state.view, tank.row, tank.col) !== "tank") {
+      sendAction({ type: "set_cell", coord: tank, mark: "tank" }).then((ok) => { if (ok) link(); });
+    } else {
+      link();
+    }
+    return true;
+  }
+
+  function selectBoardCell(coord) {
+    const { row, col } = coord;
+    const isHouse = buildHouseSet(state.view).has(keyOf(row, col));
+    const mark = getCellMark(state.view, row, col);
+    if (state.tool === "link" || isHouse || state.linkStart) {
+      const start = state.linkStart;
+      state.linkStart = null;
+      if (!start || !finishLink(start, coord)) {
+        if (isHouse || mark === "tank") state.linkStart = { ...coord, isHouse };
+        renderGrid(state.view);
+      }
+      renderToolbar(state.view);
+      return;
+    }
+    sendAction({ type: "set_cell", coord, mark: mark === state.tool ? "empty" : state.tool });
+  }
+
   function setupBoardInteractions() {
     const grid = document.getElementById("boardGrid");
 
     grid.addEventListener("contextmenu", (e) => e.preventDefault());
 
+    grid.addEventListener("focusin", (e) => {
+      if (!e.target.dataset.position) return;
+      const previous = grid.querySelector('[tabindex="0"]');
+      if (previous && previous !== e.target) previous.tabIndex = -1;
+      e.target.tabIndex = 0;
+    });
+
+    grid.addEventListener("keydown", (e) => {
+      if (!e.target.dataset.position) return;
+      const direction = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+      if (!direction) return;
+      e.preventDefault();
+      const { row, col } = parseKey(e.target.dataset.position);
+      grid.querySelector(`[data-position="${keyOf(row + direction[0], col + direction[1])}"]`)?.focus();
+    });
+
+    grid.addEventListener("click", (e) => {
+      const cell = e.target.closest(".grid-cell");
+      if (cell && state.view && (e.detail === 0 || e.pointerType === "touch")) {
+        selectBoardCell(parseKey(cell.dataset.position));
+      }
+    });
+
     grid.addEventListener("pointerdown", (e) => {
       const cellEl = e.target.closest(".grid-cell");
-      if (!cellEl || !state.view) return;
+      if (!cellEl || !state.view || e.pointerType === "touch") return;
       const r = Number(cellEl.dataset.row);
       const c = Number(cellEl.dataset.col);
       const v = state.view;
@@ -668,11 +833,16 @@
 
       if (e.button !== 0) return;
 
+      if (state.linkStart) {
+        selectBoardCell({ row: r, col: c });
+        return;
+      }
+
       // Link drag from House or Tank
       if (state.tool === "link" || isHouse) {
         if (isHouse || mark === "tank") {
           state.linkDragSource = { row: r, col: c, isHouse };
-          renderGrid(v);
+          cellEl.classList.add("link-source");
         }
         return;
       }
@@ -693,7 +863,7 @@
 
     grid.addEventListener("pointermove", (e) => {
       const cellEl = e.target.closest(".grid-cell");
-      if (!cellEl || !state.view) return;
+      if (!cellEl || !state.view || e.pointerType === "touch") return;
       const r = Number(cellEl.dataset.row);
       const c = Number(cellEl.dataset.col);
 
@@ -722,6 +892,7 @@
     });
 
     window.addEventListener("pointerup", (e) => {
+      if (e.pointerType === "touch") return;
       if (state.dragPaint) {
         const coords = Array.from(state.dragPaint.coords).map(parseKey);
         const mark = state.dragPaint.mark;
@@ -737,36 +908,17 @@
         const src = state.linkDragSource;
         state.linkDragSource = null;
         const targetEl = document.elementFromPoint(e.clientX, e.clientY)?.closest(".grid-cell");
-        if (targetEl) {
-          const dst = { row: Number(targetEl.dataset.row), col: Number(targetEl.dataset.col) };
-          const houses = buildHouseSet(state.view);
-          if (src.row === dst.row && src.col === dst.col && !src.isHouse) {
-            // Clicking same tank in Link mode clears its link
-            sendAction({ type: "set_link", tank: { row: src.row, col: src.col }, house: null });
-            return;
-          }
-          if (isOrtho(src, dst)) {
-            const dstIsHouse = houses.has(keyOf(dst.row, dst.col));
-            if (src.isHouse && !dstIsHouse) {
-              // If user dragged House -> empty cell, place tank and link!
-              const dstMark = getCellMark(state.view, dst.row, dst.col);
-              if (dstMark !== "tank") {
-                sendAction({ type: "set_cell", coord: dst, mark: "tank" }).then(() =>
-                  sendAction({ type: "set_link", tank: dst, house: { row: src.row, col: src.col } })
-                );
-              } else {
-                sendAction({ type: "set_link", tank: dst, house: { row: src.row, col: src.col } });
-              }
-              return;
-            }
-            if (!src.isHouse && dstIsHouse) {
-              sendAction({ type: "set_link", tank: { row: src.row, col: src.col }, house: dst });
-              return;
-            }
-          }
-        }
+        const dst = targetEl && parseKey(targetEl.dataset.position);
+        if (dst && finishLink(src, dst)) return;
+        if (dst && src.isHouse && src.row === dst.row && src.col === dst.col) state.linkStart = src;
         renderGrid(state.view);
+        renderToolbar(state.view);
       }
+    });
+    window.addEventListener("pointercancel", () => {
+      if (!state.dragPaint && !state.linkDragSource) return;
+      state.dragPaint = state.linkDragSource = null;
+      if (state.view) renderGrid(state.view);
     });
   }
 
@@ -853,7 +1005,7 @@
     const cSum = ed.colClues.reduce((a, b) => a + b, 0);
     const hCount = ed.houses.size;
     const chip = document.getElementById("edBalanceChip");
-    chip.textContent = `Row sum: ${rSum} · Col sum: ${cSum} · Houses: ${hCount}`;
+    chip.textContent = t("Row sum: {rows} · Col sum: {cols} · Houses: {houses}", { rows: rSum, cols: cSum, houses: hCount });
     chip.classList.toggle("md-chip-primary", rSum === cSum && rSum === hCount && hCount > 0);
   }
 
@@ -861,27 +1013,12 @@
     // Segmented tool buttons
     document.querySelectorAll(".seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.tool = btn.dataset.tool;
-        if (state.view) renderToolbar(state.view);
+        chooseTool(btn.dataset.tool);
       });
     });
 
-    // Top bar controls
-    document.getElementById("puzzleSelect").addEventListener("change", async (e) => {
-      try {
-        applyView(
-          await api("/api/sessions/select", {
-            method: "POST",
-            body: JSON.stringify({ session_id: e.target.value }),
-          })
-        );
-      } catch (err) {
-        showSnackbar(err.message);
-      }
-    });
-
     document.getElementById("btnDeletePuzzle").addEventListener("click", async () => {
-      if (!state.view) return;
+      if (!state.view || !window.confirm(t("Delete this puzzle and its saved progress?"))) return;
       try {
         applyView(
           await api(`/api/sessions/${encodeURIComponent(state.view.active_session_id)}`, {
@@ -899,19 +1036,49 @@
       const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
       root.setAttribute("data-theme", next);
       localStorage.setItem("aquagrid_theme", next);
+      document.getElementById("btnThemeToggle").setAttribute("aria-pressed", String(next === "dark"));
     });
 
     const savedTheme = localStorage.getItem("aquagrid_theme");
     if (savedTheme === "dark" || savedTheme === "light") {
       document.documentElement.setAttribute("data-theme", savedTheme);
     }
+    document.getElementById("btnThemeToggle").setAttribute("aria-pressed", String(savedTheme === "dark"));
+
+    const languageSelect = document.getElementById("languageSelect");
+    const supported = Array.from(languageSelect.options, (option) => option.value);
+    const preferred = [localStorage.getItem("aquagrid_language"), ...navigator.languages.map((locale) => locale.split("-")[0])];
+    languageSelect.value = preferred.find((language) => supported.includes(language)) || "en";
+    applyLanguage(languageSelect.value);
+    languageSelect.addEventListener("change", () => {
+      applyLanguage(languageSelect.value);
+      localStorage.setItem("aquagrid_language", languageSelect.value);
+      hideStatusBanner();
+      renderAll();
+    });
+
+    const options = document.getElementById("puzzleOptions");
+    const optionsButton = document.getElementById("btnPuzzleOptions");
+    options.addEventListener("beforetoggle", (e) => {
+      if (e.newState !== "open") return;
+      const anchor = optionsButton.getBoundingClientRect();
+      options.style.top = `${Math.max(8, Math.min(anchor.bottom + 8, window.innerHeight - 206))}px`;
+      options.style.right = `${Math.max(8, document.documentElement.clientWidth - anchor.right)}px`;
+    });
+    options.addEventListener("click", (e) => {
+      if (e.target.closest("button")) {
+        options.hidePopover();
+        if (!document.querySelector("dialog[open]")) optionsButton.focus();
+      }
+    }, { capture: true });
+    document.getElementById("btnBoardHelp").addEventListener("click", () => document.getElementById("modalHelp").showModal());
 
     // History & Reset
     document.getElementById("btnUndo").addEventListener("click", undoMove);
     document.getElementById("btnRedo").addEventListener("click", redoMove);
-    document.getElementById("btnReset").addEventListener("click", () =>
-      sendAction({ type: "reset_board" })
-    );
+    document.getElementById("btnReset").addEventListener("click", () => {
+      if (state.view && window.confirm(t("Clear marks and links on this branch? You can undo this."))) sendAction({ type: "reset_board" });
+    });
 
     // Switches
     document.getElementById("toggleConflict").addEventListener("change", async (e) => {
@@ -972,8 +1139,8 @@
         const hint = await api("/api/hint", { method: "POST" });
         if (hint.found && hint.action && hint.action.kind === "place_tank") {
           const { coord, house } = hint.action;
-          await sendAction({ type: "set_cell", coord, mark: "tank" });
-          await sendAction({ type: "set_link", tank: coord, house });
+          if (!await sendAction({ type: "set_cell", coord, mark: "tank" })) return;
+          if (!await sendAction({ type: "set_link", tank: coord, house })) return;
           state.hintCoord = keyOf(coord.row, coord.col);
           showStatusBanner("info", hint.message);
           renderGrid(state.view);
@@ -986,6 +1153,7 @@
     });
 
     document.getElementById("btnSolve").addEventListener("click", async () => {
+      if (!state.view || !window.confirm(t("Fill in the full solution? This changes the current board."))) return;
       try {
         let resp = await api("/api/solve", {
           method: "POST",
@@ -1046,27 +1214,15 @@
     // Modals close
     document.querySelectorAll("[data-close]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        document.getElementById(btn.dataset.close).classList.add("hidden");
+        document.getElementById(btn.dataset.close).close();
       });
     });
-
-    function downloadJsonFile(filename, text) {
-      const blob = new Blob([text], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    }
 
     async function downloadCurrentSave() {
       try {
         const res = await api("/api/export/game");
         downloadJsonFile(res.filename, res.json);
-        showSnackbar(`Saved game to ${res.filename}`);
+        showSnackbar(t("Saved game to {filename}", { filename: res.filename }));
       } catch (err) {
         showSnackbar(err.message);
       }
@@ -1089,7 +1245,7 @@
     // Import Modal
     document.getElementById("btnOpenImport").addEventListener("click", () => {
       document.getElementById("importErrorBox").classList.add("hidden");
-      document.getElementById("modalImport").classList.remove("hidden");
+      document.getElementById("modalImport").showModal();
     });
 
     document.getElementById("btnCopyPrompt").addEventListener("click", async () => {
@@ -1135,7 +1291,7 @@
             share_as_preset: document.getElementById("chkImportSharePreset").checked,
           }),
         });
-        document.getElementById("modalImport").classList.add("hidden");
+        document.getElementById("modalImport").close();
         applyView(res.view);
         if (res.kind === "game") {
           showSnackbar("Saved game restored (branches & checkpoints loaded)!");
@@ -1154,7 +1310,7 @@
     document.getElementById("btnOpenEditor").addEventListener("click", () => {
       document.getElementById("editorErrorBox").classList.add("hidden");
       renderEditorGrid();
-      document.getElementById("modalEditor").classList.remove("hidden");
+      document.getElementById("modalEditor").showModal();
     });
 
     document.getElementById("btnEdResize").addEventListener("click", () => {
@@ -1192,7 +1348,7 @@
           method: "POST",
           body: JSON.stringify(payload),
         });
-        document.getElementById("modalEditor").classList.add("hidden");
+        document.getElementById("modalEditor").close();
         applyView(res.view);
         if (res.warnings.length > 0) {
           showStatusBanner("warning", res.warnings.join(" "));
@@ -1207,10 +1363,21 @@
 
     // Shared Presets & Workspaces Modal
     const openPresetsModal = () => {
-      document.getElementById("modalPresets").classList.remove("hidden");
+      document.getElementById("modalPresets").showModal();
     };
     document.getElementById("btnOpenPresets").addEventListener("click", openPresetsModal);
-    document.getElementById("btnWorkspaceChip").addEventListener("click", openPresetsModal);
+    const libraryButtons = [document.getElementById("btnLocalLibrary"), document.getElementById("btnPublicLibrary")];
+    for (const button of libraryButtons) {
+      button.addEventListener("click", () => {
+        for (const item of libraryButtons) {
+          item.setAttribute("aria-pressed", String(item === button));
+          document.getElementById(item.getAttribute("aria-controls")).classList.toggle("hidden", item !== button);
+        }
+      });
+    }
+    document.getElementById("presetSearch").addEventListener("input", () => {
+      if (state.view) renderCatalog(state.view);
+    });
 
     document.getElementById("btnPublishCurrent").addEventListener("click", async () => {
       try {
@@ -1236,7 +1403,8 @@
 
     // Keyboard Shortcuts
     window.addEventListener("keydown", (e) => {
-      if (e.target.matches("input, textarea, select")) return;
+      if (document.querySelector("dialog[open], #puzzleOptions:popover-open") || e.target.matches("input, textarea, select")) return;
+      if (e.key === "Escape" && state.linkStart) chooseTool(state.tool);
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) redoMove();
@@ -1248,6 +1416,7 @@
         redoMove();
         return;
       }
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       const keyMap = {
         "1": "tank",
         t: "tank",
@@ -1260,16 +1429,15 @@
         "5": "empty",
         e: "empty",
       };
-      const tool = keyMap[e.key.toLowerCase()];
+      const tool = keyMap[e.key.toLowerCase()] || keyMap[e.code.replace(/^Key/, "").toLowerCase()];
       if (tool) {
-        state.tool = tool;
-        if (state.view) renderToolbar(state.view);
+        chooseTool(tool);
       }
     });
 
-    window.addEventListener("resize", () => {
+    new ResizeObserver(() => {
       if (state.view) renderLinks(state.view);
-    });
+    }).observe(document.getElementById("boardContainer"));
   }
 
   setupBoardInteractions();

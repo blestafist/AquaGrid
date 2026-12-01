@@ -5,10 +5,9 @@ mod rules;
 mod server;
 mod solver;
 
-use crate::io::StateStore;
-use crate::server::{build_router, AppRuntime};
+use crate::io::PresetStore;
+use crate::server::build_router;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
 
 #[tokio::main]
 async fn main() {
@@ -17,9 +16,7 @@ async fn main() {
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("./data"));
 
-    let store = StateStore::new(data_dir);
-    let runtime = Arc::new(Mutex::new(AppRuntime::new(store)));
-    let app = build_router(runtime);
+    let app = build_router(PresetStore::new(data_dir)).expect("failed to load shared presets");
 
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
