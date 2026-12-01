@@ -1,244 +1,767 @@
 (() => {
   "use strict";
 
-  // English source text → Polish, Russian, German.
+  // English source text -> [Polish, Russian, German].
   const messages = {
-    // App bar and board
-    "AquaGrid — Architekt Puzzle Studio": ["AquaGrid — studio łamigłówek Architekt", "AquaGrid — студия головоломок «Архитект»", "AquaGrid — Architekt-Rätselstudio"],
+    // App bar and navigation
+    "AquaGrid — Architekt Puzzle Studio": [
+      "AquaGrid — studio łamigłówek Architekt",
+      "AquaGrid — студия головоломок «Архитект»",
+      "AquaGrid — Architekt-Rätselstudio",
+    ],
+    "Main navigation": ["Nawigacja główna", "Основная навигация", "Hauptnavigation"],
     "Language": ["Język", "Язык", "Sprache"],
     "Library": ["Biblioteka", "Библиотека", "Bibliothek"],
+    "Import / Export": ["Import / Eksport", "Импорт / Экспорт", "Import / Export"],
     "New puzzle": ["Nowa łamigłówka", "Новая головоломка", "Neues Rätsel"],
     "Light theme": ["Jasny motyw", "Светлая тема", "Helles Design"],
     "Dark theme": ["Ciemny motyw", "Тёмная тема", "Dunkles Design"],
+    "How to play?": ["Jak grać?", "Как играть?", "Anleitung"],
+
+    // Puzzle heading and options
     "Loading puzzle…": ["Wczytywanie łamigłówki…", "Загрузка головоломки…", "Rätsel wird geladen…"],
-    "Tanks placed": ["Ustawione zbiorniki", "Установлено резервуаров", "Gesetzte Tanks"],
+    "Tanks placed": ["Zbiorniki", "Резервуары", "Tanks"],
     "Puzzle options": ["Opcje łamigłówki", "Параметры головоломки", "Rätseloptionen"],
-    "Import or export JSON": ["Import lub eksport JSON", "Импорт или экспорт JSON", "JSON importieren oder exportieren"],
-    "Download progress": ["Pobierz zapis postępu", "Скачать сохранение", "Spielstand herunterladen"],
-    "Reset board": ["Wyczyść planszę", "Очистить поле", "Spielfeld zurücksetzen"],
+    "Share to Public catalog": ["Udostępnij w katalogu", "Добавить в общий каталог", "Im Katalog teilen"],
+    "Reset board": ["Wyczyść planszę", "Очистить поле", "Spielfeld leeren"],
     "Delete puzzle": ["Usuń łamigłówkę", "Удалить головоломку", "Rätsel löschen"],
+
+    // Board tools & grid
     "Puzzle board": ["Plansza łamigłówki", "Игровое поле", "Spielfeld"],
-    "Board tools": ["Narzędzia planszy", "Инструменты игрового поля", "Werkzeuge fürs Spielfeld"],
+    "Board tools": ["Narzędzia planszy", "Инструменты поля", "Werkzeuge"],
     "Tank": ["Zbiornik", "Резервуар", "Tank"],
-    "Mark X": ["Oznacz X", "Отметить X", "X markieren"],
+    "Mark X": ["Znak X", "Отметка X", "Markierung X"],
     "Note": ["Notatka", "Заметка", "Notiz"],
-    "Link": ["Połącz", "Связать", "Verbinden"],
+    "Link": ["Połącz", "Связь", "Verbinden"],
     "Erase": ["Wymaż", "Стереть", "Radieren"],
-    "Place or remove a tank (T or 1)": ["Ustaw lub usuń zbiornik (T lub 1)", "Поставить или убрать резервуар (T или 1)", "Tank setzen oder entfernen (T oder 1)"],
-    "Mark cells as excluded (X or 2)": ["Oznacz wykluczone pola (X lub 2)", "Отметить исключённые клетки (X или 2)", "Felder ausschließen (X oder 2)"],
-    "Mark a possible tank location (N or 3)": ["Zaznacz możliwe miejsce na zbiornik (N lub 3)", "Отметить возможное место для резервуара (N или 3)", "Möglichen Standort für einen Tank markieren (N oder 3)"],
-    "Connect a house and tank (L or 4)": ["Połącz domek ze zbiornikiem (L lub 4)", "Связать домик с резервуаром (L или 4)", "Haus mit einem Tank verbinden (L oder 4)"],
-    "Erase marks (E or 5)": ["Wymaż oznaczenia (E lub 5)", "Стереть отметки (E или 5)", "Markierungen entfernen (E oder 5)"],
-    "Undo and redo": ["Cofanie i ponawianie", "Отмена и повтор", "Rückgängig machen und wiederholen"],
+    "Place or remove a tank (T or 1)": [
+      "Ustaw lub usuń zbiornik (T lub 1)",
+      "Поставить или убрать резервуар (T или 1)",
+      "Tank setzen oder entfernen (T oder 1)",
+    ],
+    "Mark cells as excluded (X or 2)": [
+      "Oznacz wykluczone pola (X lub 2)",
+      "Отметить исключённые клетки (X или 2)",
+      "Felder ausschließen (X oder 2)",
+    ],
+    "Mark a possible tank location (N or 3)": [
+      "Zaznacz możliwe miejsce na zbiornik (N lub 3)",
+      "Отметить возможное место резервуара (N или 3)",
+      "Möglichen Tank-Standort markieren (N oder 3)",
+    ],
+    "Connect a house and tank (L or 4)": [
+      "Połącz domek ze zbiornikiem (L lub 4)",
+      "Связать домик с резервуаром (L или 4)",
+      "Haus mit Tank verbinden (L oder 4)",
+    ],
+    "Erase marks (E or 5)": [
+      "Wymaż oznaczenia (E lub 5)",
+      "Стереть отметки (E или 5)",
+      "Markierungen entfernen (E oder 5)",
+    ],
+    "Undo and redo": ["Cofanie i ponawianie", "Отмена и повтор", "Rückgängig und wiederholen"],
     "Undo": ["Cofnij", "Отменить", "Rückgängig"],
     "Redo": ["Ponów", "Повторить", "Wiederholen"],
     "Undo (Ctrl+Z)": ["Cofnij (Ctrl+Z)", "Отменить (Ctrl+Z)", "Rückgängig (Strg+Z)"],
     "Redo (Ctrl+Y)": ["Ponów (Ctrl+Y)", "Повторить (Ctrl+Y)", "Wiederholen (Strg+Y)"],
-    "Puzzle cells and clues": ["Pola i wskazówki łamigłówki", "Клетки и числа головоломки", "Rätselfelder und Zahlenhinweise"],
-    "Select a cell to place or remove a tank.": ["Wybierz pole, aby ustawić lub usunąć zbiornik.", "Выберите клетку, чтобы поставить или убрать резервуар.", "Wähle ein Feld, um einen Tank zu setzen oder zu entfernen."],
-    "Mark cells that cannot hold a tank.": ["Zaznacz pola, na których nie może być zbiornika.", "Отметьте клетки, в которых нельзя поставить резервуар.", "Markiere Felder, auf denen kein Tank stehen kann."],
-    "Mark cells that might hold a tank.": ["Zaznacz pola, na których może być zbiornik.", "Отметьте клетки, в которых может стоять резервуар.", "Markiere mögliche Standorte für Tanks."],
-    "Select a house, then select an adjacent cell.": ["Wybierz domek, a potem sąsiednie pole.", "Выберите домик, а затем соседнюю клетку.", "Wähle ein Haus und dann ein angrenzendes Feld."],
-    "Select cells to clear their marks.": ["Wybierz pola, aby usunąć ich oznaczenia.", "Выберите клетки, чтобы стереть отметки.", "Wähle Felder aus, um ihre Markierungen zu entfernen."],
-    "Select an adjacent cell to finish the link, or press Escape to cancel.": ["Wybierz sąsiednie pole, aby połączyć, lub naciśnij Escape, aby anulować.", "Выберите соседнюю клетку, чтобы завершить связь, или нажмите Esc для отмены.", "Wähle ein angrenzendes Feld zum Verbinden oder drücke Esc zum Abbrechen."],
+    "Puzzle cells and clues": ["Pola i wskazówki łamigłówki", "Клетки и подсказки поля", "Rätselfelder und Hinweise"],
     "Row": ["Wiersz", "Строка", "Zeile"],
     "Column": ["Kolumna", "Столбец", "Spalte"],
     "House": ["Domek", "Домик", "Haus"],
     "Empty": ["Puste pole", "Пустая клетка", "Leeres Feld"],
     "Linked": ["Połączono", "Связано", "Verbunden"],
-    "Conflict": ["Konflikt", "Нарушение правил", "Konflikt"],
-    "Select to cross off": ["Wybierz, aby przekreślić", "Нажмите, чтобы зачеркнуть", "Zum Durchstreichen auswählen"],
+    "Conflict": ["Konflikt", "Конфликт", "Konflikt"],
+    "Select to cross off": ["Kliknij, aby przekreślić", "Нажмите, чтобы зачеркнуть", "Klicken zum Durchstreichen"],
 
-    // How to play
-    "How to play?": ["Jak grać?", "Как играть?", "Wie geht das?"],
+    // How to play modal
     "How to play Architekt": ["Jak grać w Architekta", "Как играть в «Архитект»", "So spielst du Architekt"],
     "Rules": ["Zasady", "Правила", "Regeln"],
     "Controls": ["Sterowanie", "Управление", "Steuerung"],
+    "Assistants": ["Asystenci", "Помощники", "Assistenten"],
+    "Git branches & checkpoints": [
+      "Gałęzie Git i punkty zapisu",
+      "Ветки Git и точки сохранения",
+      "Git-Zweige und Speicherpunkte",
+    ],
     "Give every house exactly one tank in a cell directly above, below, left, or right of it. Link each tank to its house. Tanks cannot touch, even diagonally.": [
       "Przypisz każdemu domkowi dokładnie jeden zbiornik na polu bezpośrednio nad nim, pod nim, po lewej lub po prawej. Połącz każdy zbiornik z jego domkiem. Zbiorniki nie mogą się stykać, nawet po przekątnej.",
-      "У каждого домика должен быть ровно один резервуар в соседней клетке сверху, снизу, слева или справа. Свяжите каждый резервуар с его домиком. Резервуары не должны соприкасаться даже по диагонали.",
+      "У каждого домика должен быть ровно один резервуар в соседней клетке сверху, снизу, слева или справа. Свяжите каждый резервуар с его домиком. Резервуары не могут соприкасаться даже по диагонали.",
       "Setze für jedes Haus genau einen Tank auf ein Feld direkt darüber, darunter, links oder rechts davon. Verbinde jeden Tank mit seinem Haus. Tanks dürfen sich nicht berühren, auch nicht diagonal.",
     ],
     "The clues tell you how many tanks belong in each row or column. Select a clue to cross it off.": [
-      "Liczby przy planszy wskazują, ile zbiorników ma być w każdym wierszu i każdej kolumnie. Wybierz liczbę, aby ją przekreślić.",
-      "Числа у поля показывают, сколько резервуаров должно быть в каждой строке и каждом столбце. Выберите число, чтобы зачеркнуть его.",
-      "Die Zahlen am Rand zeigen, wie viele Tanks in jede Zeile und Spalte gehören. Wähle eine Zahl aus, um sie durchzustreichen.",
+      "Liczby przy planszy wskazują, ile zbiorników ma być w każdym wierszu i każdej kolumnie. Kliknij liczbę, aby ją przekreślić.",
+      "Числа по краям показывают, сколько резервуаров должно быть в каждой строке и каждом столбце. Нажмите на число, чтобы зачеркнуть его.",
+      "Die Zahlen am Rand zeigen, wie viele Tanks in jede Zeile und Spalte gehören. Klicke auf eine Zahl, um sie durchzustreichen.",
     ],
     "Select a tool, then click or tap a cell. On a mouse, right-click to mark X or drag to mark several cells.": [
-      "Wybierz narzędzie, a potem kliknij lub dotknij pola. Kliknij prawym przyciskiem myszy, aby oznaczyć pole znakiem X, lub przeciągnij, aby oznaczyć kilka pól naraz.",
-      "Выберите инструмент, затем нажмите на клетку. Щёлкните правой кнопкой мыши, чтобы поставить X, или проведите мышью, чтобы отметить несколько клеток.",
-      "Wähle ein Werkzeug und klicke oder tippe dann auf ein Feld. Setze mit einem Rechtsklick ein X oder markiere mehrere Felder durch Ziehen mit der Maus.",
+      "Wybierz narzędzie, a potem kliknij lub dotknij pola. Prawym przyciskiem myszy szybko oznaczysz X, a przeciągnięciem zaznaczysz wiele pól naraz.",
+      "Выберите инструмент и нажмите на клетку. Правый клик быстро ставит X, а перетаскивание отмечает сразу несколько клеток.",
+      "Wähle ein Werkzeug und klicke oder tippe auf ein Feld. Per Rechtsklick setzt du schnell ein X, durch Ziehen markierst du mehrere Felder.",
     ],
     "With the Link tool, select a house and then an adjacent cell, or drag from the house. An empty cell gets a tank automatically.": [
-      "Narzędziem „Połącz” wybierz domek, a potem sąsiednie pole, lub przeciągnij od domku do tego pola. Na pustym polu zbiornik pojawi się automatycznie.",
-      "Инструментом «Связать» выберите домик, а затем соседнюю клетку или проведите от домика к этой клетке. В пустой клетке автоматически появится резервуар.",
-      "Wähle mit „Verbinden“ ein Haus und dann ein angrenzendes Feld oder ziehe vom Haus zum Feld. Auf einem leeren Feld wird automatisch ein Tank gesetzt.",
+      "Narzędziem „Połącz” wybierz domek, a potem sąsiednie pole, lub przeciągnij z domku na to pole. Puste pole automatycznie zamieni się w zbiornik.",
+      "Инструментом «Связь» выберите домик и соседнюю клетку или проведите от домика к клетке. В пустой клетке резервуар появится автоматически.",
+      "Wähle mit „Verbinden“ ein Haus und ein Nachbarfeld oder ziehe vom Haus aus. Auf einem leeren Feld wird automatisch ein Tank gesetzt.",
     ],
     "Use arrow keys to move around the board and Enter or Space to use a tool. Press 1–5 to choose a tool, Ctrl+Z to undo, and Ctrl+Y to redo (use ⌘ on Mac).": [
-      "Poruszaj się po planszy strzałkami. Naciśnij Enter lub spację, aby użyć narzędzia. Naciśnij 1–5, aby wybrać narzędzie, Ctrl+Z, aby cofnąć ruch, lub Ctrl+Y, aby go ponowić (na Macu użyj ⌘ zamiast Ctrl).",
-      "Передвигайтесь по полю клавишами со стрелками. Нажмите Enter или пробел, чтобы применить инструмент. Клавиши 1–5 выбирают инструмент, Ctrl+Z отменяет ход, а Ctrl+Y повторяет его (на Mac используйте ⌘ вместо Ctrl).",
-      "Bewege dich mit den Pfeiltasten über das Spielfeld und wende das Werkzeug mit der Eingabe- oder Leertaste an. Mit 1–5 wählst du ein Werkzeug, mit Strg+Z machst du einen Zug rückgängig und mit Strg+Y wiederholst du ihn (auf dem Mac mit ⌘ statt Strg).",
+      "Poruszaj się po planszy strzałkami, a Enter lub spacja używają narzędzia. Klawisze 1–5 wybierają narzędzie, Ctrl+Z cofa ruch, a Ctrl+Y go ponawia (⌘ na Macu).",
+      "Перемещайтесь по полю стрелками, Enter или пробел применяют инструмент. Клавиши 1–5 выбирают инструмент, Ctrl+Z отменяет ход, Ctrl+Y повторяет (⌘ на Mac).",
+      "Bewege dich mit den Pfeiltasten über das Feld und nutze Enter oder Leertaste zum Anwenden. 1–5 wählen das Werkzeug, Strg+Z macht rückgängig, Strg+Y wiederholt (⌘ auf dem Mac).",
+    ],
+    "Use Check board to verify whether your current board can still be solved and highlight mistakes, or use Hint to place and link one valid tank.": [
+      "„Sprawdź planszę” weryfikuje, czy obecny układ ma rozwiązanie i wskazuje błędy, a „Podpowiedź” wstawia i łączy jeden pewny zbiornik.",
+      "«Проверить» проверяет, можно ли решить поле из текущего состояния и подсвечивает ошибки, а «Подсказка» ставит и связывает один верный резервуар.",
+      "„Prüfen“ kontrolliert, ob das aktuelle Spielfeld noch lösbar ist und markiert Fehler; „Hinweis“ setzt und verbindet einen gültigen Tank.",
+    ],
+    "Turn on Show conflicts to flag rule violations as you play, and Auto-mark X to automatically place X marks around tanks and in completed rows or columns.": [
+      "Włącz „Pokaż konflikty”, aby widzieć naruszenia zasad na bieżąco, oraz „Automatyczne X”, by automatycznie wykluczać pola wokół zbiorników i w ukończonych liniach.",
+      "Включите «Показывать конфликты» для подсветки нарушений правил и «Авто-отметки X» для автоматического исключения клеток вокруг резервуаров и в заполненных рядах.",
+      "Aktiviere „Konflikte zeigen“, um Regelverstöße live zu sehen, und „Auto-X“, um unmögliche Felder um Tanks und in fertigen Linien automatisch zu markieren.",
+    ],
+    "Save a checkpoint before trying a guess, or create a new branch to explore an alternative solution path without affecting main. Click any commit node on the graph to jump to that step, or merge a branch back into main.": [
+      "Zapisz punkt przed ryzykownym ruchem lub utwórz nową gałąź, aby sprawdzić inny wariant bez zmian na main. Kliknij dowolny węzeł na grafie, by wrócić do tamtego kroku, albo scal gałąź z main.",
+      "Создайте точку сохранения перед проверкой гипотезы или откройте новую ветку, чтобы попробовать другой путь, не меняя main. Нажмите на любой узел на графе для перехода к шагу или слейте ветку обратно в main.",
+      "Setze vor einem Versuch einen Speicherpunkt oder erstelle einen Zweig für einen alternativen Lösungsweg ohne Einfluss auf main. Klicke im Graph auf jeden Schritt, um dorthin zu springen, oder überführe einen Zweig zurück in main.",
     ],
 
-    // Solve and progress
-    "Solving and progress": ["Rozwiązywanie i postęp", "Решение и ход игры", "Lösen und Fortschritt"],
+    // Sidebar: Solve & Branches
+    "Solving and branches": ["Rozwiązywanie i gałęzie", "Решение и ветки", "Lösen und Zweige"],
     "Solve": ["Rozwiązywanie", "Решение", "Lösen"],
-    "Check board": ["Sprawdź planszę", "Проверить поле", "Spielfeld prüfen"],
-    "Place a hint": ["Wstaw podpowiedź", "Применить подсказку", "Hinweis anwenden"],
-    "Place and link one tank": ["Ustaw i połącz jeden zbiornik", "Поставить один резервуар и связать его с домиком", "Einen Tank setzen und mit seinem Haus verbinden"],
-    "Show conflicts": ["Pokaż konflikty", "Показывать конфликты", "Konflikte anzeigen"],
-    "Flag rule violations as you play.": ["Wskazuj naruszenia zasad w trakcie gry.", "Отмечать нарушения правил во время игры.", "Regelverstöße schon beim Spielen markieren."],
-    "Mark impossible cells": ["Wyklucz pola automatycznie", "Отмечать неподходящие клетки", "Unmögliche Felder markieren"],
-    "Add X marks automatically.": ["Automatycznie oznaczaj pola znakiem X.", "Автоматически ставить отметки X.", "X-Markierungen automatisch setzen."],
-    "Fill X marks now": ["Uzupełnij znaki X", "Расставить отметки X", "X-Markierungen setzen"],
-    "Show solution": ["Pokaż rozwiązanie", "Показать решение", "Lösung anzeigen"],
-    "Progress": ["Postęp", "Ход игры", "Fortschritt"],
-    "Step 0": ["Krok 0", "Шаг 0", "Schritt 0"],
-    "Save a position or try a different path in a separate branch.": ["Zapisz stan planszy lub wypróbuj inny sposób rozwiązania w osobnej gałęzi.", "Сохраните положение на поле или попробуйте другой ход в отдельной ветке.", "Speichere einen Zwischenstand oder probiere einen anderen Lösungsweg in einem eigenen Zweig aus."],
-    "History & branches": ["Historia i gałęzie", "История и ветки", "Verlauf und Zweige"],
-    "Checkpoint or branch name (optional)": ["Nazwa punktu zapisu lub gałęzi (opcjonalna)", "Название точки сохранения или ветки (необязательно)", "Name des Speicherpunkts oder Zweigs (optional)"],
-    "Save checkpoint": ["Zapisz stan planszy", "Создать точку сохранения", "Speicherpunkt setzen"],
-    "New branch": ["Nowa gałąź", "Новая ветка", "Neuer Zweig"],
+    "Check board": ["Sprawdź planszę", "Проверить", "Prüfen"],
+    "Hint": ["Podpowiedź", "Подсказка", "Hinweis"],
+    "Place and link one tank": [
+      "Ustaw i połącz jeden zbiornik",
+      "Поставить один резервуар и связать его с домиком",
+      "Einen Tank setzen und mit seinem Haus verbinden",
+    ],
+    "Show conflicts": ["Pokaż konflikty", "Показывать конфликты", "Konflikte zeigen"],
+    "Auto-mark X": ["Automatyczne X", "Авто-отметки X", "Auto-X"],
+    "Fill X marks now": ["Uzupełnij X teraz", "Расставить X сейчас", "X-Felder füllen"],
+    "Show solution": ["Pokaż rozwiązanie", "Показать решение", "Lösung zeigen"],
     "Branches": ["Gałęzie", "Ветки", "Zweige"],
-    "Checkpoints": ["Punkty zapisu", "Точки сохранения", "Speicherpunkte"],
-    "Move history": ["Historia ruchów", "История ходов", "Zugverlauf"],
+    "Name (optional)": ["Nazwa (opcjonalnie)", "Название (необязательно)", "Name (optional)"],
+    "Checkpoint or branch name (optional)": [
+      "Nazwa punktu zapisu lub gałęzi (opcjonalna)",
+      "Название точки сохранения или ветки (необязательно)",
+      "Name des Speicherpunkts oder Zweigs (optional)",
+    ],
+    "Save checkpoint": ["Zapisz punkt", "Точка сохр.", "Speicherpunkt"],
+    "New branch": ["Nowa gałąź", "Новая ветка", "Neuer Zweig"],
+    "Git branch history graph": ["Wizualizacja historii gałęzi Git", "Граф веток Git", "Git-Verlaufsgraph"],
+    "HEAD": ["HEAD", "HEAD", "HEAD"],
+    "Switch branch": ["Przełącz gałąź", "Переключить ветку", "Zweig wechseln"],
+    "Fork from this step": ["Utwórz gałąź od tego kroku", "Создать ветку от этого шага", "Ab hier abzweigen"],
+    "Fork branch": ["Utwórz gałąź", "Создать ветку", "Zweig erstellen"],
+    "Merge into main": ["Scal z main", "Влить в main", "In main übernehmen"],
+    "Delete branch": ["Usuń gałąź", "Удалить ветку", "Zweig löschen"],
+    "Delete checkpoint": ["Usuń punkt zapisu", "Удалить точку сохранения", "Speicherpunkt löschen"],
+    "Restore checkpoint": ["Przywróć punkt zapisu", "Восстановить точку сохранения", "Speicherpunkt laden"],
+    "Orphaned checkpoints": ["Starsze punkty zapisu", "Отдельные точки сохранения", "Weitere Speicherpunkte"],
 
-    // Import, export, and editor
+    // Import & Export Modal
     "Close": ["Zamknij", "Закрыть", "Schließen"],
     "Cancel": ["Anuluj", "Отмена", "Abbrechen"],
-    "Import / Save JSON & LLM Prompt": ["Import i zapis JSON oraz polecenie dla LLM", "Импорт и сохранение JSON и запрос для LLM", "JSON importieren und speichern · LLM-Prompt"],
-    "Transfer Game or Photo → JSON via LLM": ["Przenieś grę lub przekształć zdjęcie w JSON za pomocą LLM", "Перенос игры или преобразование фото в JSON с помощью LLM", "Spielstand übertragen oder Foto per LLM in JSON umwandeln"],
-    "Download/copy your current progress (marks, links, branches, checkpoints) to move to another PC, or copy the LLM prompt for a puzzle photo.": [
-      "Pobierz lub skopiuj swój postęp (oznaczenia, połączenia, gałęzie i punkty zapisu), aby przenieść go na inny komputer, lub skopiuj polecenie dla LLM dołączane do zdjęcia łamigłówki.",
-      "Скачайте или скопируйте текущий прогресс (отметки, связи, ветки и точки сохранения), чтобы перенести его на другой компьютер, или скопируйте запрос для LLM для обработки фото головоломки.",
-      "Lade deinen Spielstand herunter oder kopiere ihn (Markierungen, Verbindungen, Zweige und Speicherpunkte), um auf einem anderen Computer weiterzuspielen. Oder kopiere den LLM-Prompt für ein Rätselfoto.",
+    "Import & Export": ["Import i eksport", "Импорт и экспорт", "Import & Export"],
+    "Import and export sections": ["Sekcje importu i eksportu", "Разделы импорта и экспорта", "Import- und Exportbereiche"],
+    "Import JSON": ["Import JSON", "Импорт JSON", "JSON importieren"],
+    "Export": ["Eksport", "Экспорт", "Export"],
+    "Photo → JSON": ["Zdjęcie → JSON", "Фото → JSON", "Foto → JSON"],
+    "Upload .json file": ["Wczytaj plik .json", "Загрузить .json", ".json-Datei laden"],
+    "Paste either a Blank Puzzle JSON or a Saved Game JSON below:": [
+      "Wklej poniżej JSON pustej planszy lub zapisanej gry:",
+      "Вставьте ниже JSON пустого поля или сохранённой игры:",
+      "Füge hier das JSON eines leeren Rätsels oder Spielstands ein:",
     ],
-    "Download Save (.json)": ["Pobierz zapis (.json)", "Скачать сохранение (.json)", "Spielstand herunterladen (.json)"],
-    "Copy Save JSON": ["Kopiuj zapis JSON", "Копировать сохранение в JSON", "Spielstand als JSON kopieren"],
-    "Copy LLM Prompt": ["Kopiuj polecenie dla LLM", "Копировать запрос для LLM", "LLM-Prompt kopieren"],
-    "Copy Blank JSON": ["Kopiuj pustą planszę w JSON", "Копировать пустое поле в JSON", "Leeres Rätsel als JSON kopieren"],
-    "Preview LLM Prompt & JSON Contract": ["Podgląd polecenia dla LLM i formatu JSON", "Просмотр запроса для LLM и формата JSON", "Vorschau: LLM-Prompt und JSON-Format"],
-    "Upload .json file": ["Wczytaj plik .json", "Загрузить файл .json", ".json-Datei hochladen"],
-    "Paste either a Blank Puzzle JSON or a Saved Game JSON below:": ["Wklej poniżej JSON pustej planszy lub zapisanej gry:", "Вставьте ниже JSON пустого поля или сохранённой игры:", "Füge hier das JSON eines leeren Rätsels oder eines Spielstands ein:"],
-    "Also publish to Shared Presets (so other people can start their own copy)": ["Opublikuj też wśród udostępnionych plansz, aby inni mogli grać na własnej kopii", "Также опубликовать для всех, чтобы другие могли начать игру на своей копии", "Auch als öffentliche Vorlage veröffentlichen, damit andere eine eigene Kopie spielen können"],
-    "Import & Validate": ["Importuj i sprawdź", "Импортировать и проверить", "Importieren und prüfen"],
+    "Puzzle or saved game JSON": ["JSON planszy lub zapisu gry", "JSON поля или сохранения", "Rätsel- oder Spielstand-JSON"],
+    "Also publish to Public catalog": [
+      "Opublikuj też w katalogu publicznym",
+      "Также добавить в общий каталог",
+      "Auch im öffentlichen Katalog teilen",
+    ],
+    "Import & Validate": ["Importuj i sprawdź", "Импортировать", "Importieren & prüfen"],
+    "Saved game": ["Zapisana gra", "Сохранённая игра", "Spielstand"],
+    "Includes marks, links, branches, and checkpoints.": [
+      "Zawiera oznaczenia, połączenia, gałęzie i punkty zapisu.",
+      "Включает отметки, связи, ветки и точки сохранения.",
+      "Enthält Markierungen, Verbindungen, Zweige und Speicherpunkte.",
+    ],
+    "Download Save (.json)": ["Pobierz zapis (.json)", "Скачать сохранение (.json)", "Spielstand laden (.json)"],
+    "Copy Save JSON": ["Kopiuj zapis JSON", "Копировать сохранение", "Spielstand kopieren"],
+    "Blank puzzle": ["Pusta plansza", "Пустое поле", "Leeres Rätsel"],
+    "Clean puzzle layout without your moves.": [
+      "Czysty układ łamigłówki bez Twoich ruchów.",
+      "Чистое поле головоломки без ваших ходов.",
+      "Sauberes Rätsel ohne deine Züge.",
+    ],
+    "Download Blank (.json)": ["Pobierz pustą (.json)", "Скачать пустое (.json)", "Leeres Rätsel (.json)"],
+    "Copy Blank JSON": ["Kopiuj pusty JSON", "Копировать пустое", "Leeres JSON kopieren"],
+    "Photo → JSON via LLM": ["Zdjęcie → JSON przez LLM", "Фото → JSON через LLM", "Foto → JSON per LLM"],
+    "Copy this prompt and attach a photo of an Architekt puzzle in any vision LLM, then paste the result in Import JSON.": [
+      "Skopiuj to polecenie i załącz zdjęcie łamigłówki w dowolnym modelu LLM z obsługą obrazów, a wynik wklej w zakładce Import JSON.",
+      "Скопируйте этот запрос и прикрепите фото головоломки в любой LLM с поддержкой изображений, затем вставьте результат во вкладке «Импорт JSON».",
+      "Kopiere diesen Prompt, hänge ein Foto des Rätsels in einem Vision-LLM an und füge das Ergebnis unter „JSON importieren“ ein.",
+    ],
+    "Copy LLM Prompt": ["Kopiuj polecenie LLM", "Копировать запрос LLM", "LLM-Prompt kopieren"],
+
+    // Editor Modal
     "Create Puzzle (Editor)": ["Edytor łamigłówek", "Редактор головоломок", "Rätseleditor"],
     "Title": ["Tytuł", "Название", "Titel"],
     "Width": ["Szerokość", "Ширина", "Breite"],
     "Height": ["Wysokość", "Высота", "Höhe"],
-    "Apply Size": ["Zastosuj rozmiar", "Применить размер", "Größe übernehmen"],
+    "Apply Size": ["Zastosuj rozmiar", "Применить размер", "Größe setzen"],
     "Sums: 0 / 0 · Houses: 0": ["Sumy: 0 / 0 · Domki: 0", "Суммы: 0 / 0 · Домики: 0", "Summen: 0 / 0 · Häuser: 0"],
     "Click grid cells to toggle houses, and enter column/row tank counts along the edges.": [
-      "Klikaj pola, aby dodawać lub usuwać domki. Na krawędziach planszy wpisz liczby zbiorników w poszczególnych wierszach i kolumnach.",
-      "Нажимайте на клетки, чтобы добавлять и удалять домики. Введите по краям поля число резервуаров для каждой строки и каждого столбца.",
-      "Klicke auf Felder, um Häuser zu setzen oder zu entfernen. Gib am Rand die Anzahl der Tanks pro Zeile und Spalte ein.",
+      "Klikaj pola, aby dodawać lub usuwać domki. Na krawędziach wpisz liczbę zbiorników w wierszach i kolumnach.",
+      "Нажимайте на клетки, чтобы добавлять и убирать домики. По краям укажите число резервуаров для строк и столбцов.",
+      "Klicke auf Felder, um Häuser zu setzen, und trage am Rand die Tank-Anzahl je Zeile und Spalte ein.",
     ],
-    "Also publish to Shared Presets": ["Opublikuj też wśród udostępnionych plansz", "Также опубликовать для всех", "Auch als öffentliche Vorlage veröffentlichen"],
     "Create Puzzle": ["Utwórz łamigłówkę", "Создать головоломку", "Rätsel erstellen"],
+    "Row sum: {rows} · Col sum: {cols} · Houses: {houses}": [
+      "Suma wierszy: {rows} · Suma kolumn: {cols} · Domki: {houses}",
+      "Сумма строк: {rows} · Сумма столбцов: {cols} · Домики: {houses}",
+      "Zeilensumme: {rows} · Spaltensumme: {cols} · Häuser: {houses}",
+    ],
 
-    // Library and workspaces
+    // Library Modal
     "Puzzle library": ["Biblioteka łamigłówek", "Библиотека головоломок", "Rätselbibliothek"],
     "Library sections": ["Sekcje biblioteki", "Разделы библиотеки", "Bibliotheksbereiche"],
     "My puzzles": ["Moje łamigłówki", "Мои головоломки", "Meine Rätsel"],
-    "Public catalog": ["Katalog publiczny", "Публичный каталог", "Öffentlicher Katalog"],
-    "Find a puzzle": ["Znajdź łamigłówkę", "Найти головоломку", "Rätsel suchen"],
-    "Add a puzzle to play your own copy. Only blank puzzles are shared.": ["Dodaj łamigłówkę, by grać na własnej kopii. Udostępniane są tylko puste plansze.", "Добавьте головоломку, чтобы играть на своей копии. В каталоге только чистые поля.", "Füge ein Rätsel hinzu und spiele deine eigene Kopie. Geteilt werden nur leere Rätsel."],
-    "Add & play": ["Dodaj i graj", "Добавить и играть", "Hinzufügen und spielen"],
-    "No puzzles match your search.": ["Nie znaleziono pasujących łamigłówek.", "По запросу ничего не найдено.", "Keine passenden Rätsel gefunden."],
-    "Workspace name": ["Nazwa obszaru roboczego", "Имя рабочего пространства", "Name des Arbeitsbereichs"],
-    "Puzzle or saved game JSON": ["JSON planszy lub zapisu gry", "JSON головоломки или сохранения", "Rätsel oder Spielstand als JSON"],
-    "Your puzzles": ["Twoje łamigłówki", "Ваши головоломки", "Deine Rätsel"],
-    "Shared presets": ["Udostępnione plansze", "Общие шаблоны", "Öffentliche Vorlagen"],
-    "Starting a preset creates/opens your own independent copy without affecting anyone else.": ["Gdy otwierasz udostępnioną planszę, grasz na własnej kopii. Twoje ruchy nie wpływają na grę innych osób.", "При запуске шаблона открывается ваша личная копия. Ваши ходы не влияют на игру других пользователей.", "Wenn du eine Vorlage öffnest, spielst du deine eigene Kopie. Deine Züge wirken sich nicht auf andere aus."],
-    "Share Current Puzzle": ["Udostępnij bieżącą łamigłówkę", "Поделиться текущей головоломкой", "Aktuelles Rätsel teilen"],
-    "Workspaces": ["Obszary robocze", "Рабочие пространства", "Arbeitsbereiche"],
-    "Progress is saved in this browser. Download a JSON backup to keep it or move it to another device.": ["Postęp jest zapisywany w tej przeglądarce. Pobierz kopię zapasową JSON, aby ją zachować lub przenieść na inne urządzenie.", "Прогресс сохраняется в этом браузере. Скачайте резервную копию JSON, чтобы сохранить её или перенести игру на другое устройство.", "Dein Fortschritt wird in diesem Browser gespeichert. Lade eine JSON-Sicherung herunter, um ihn zu sichern oder auf ein anderes Gerät zu übertragen."],
-    "Workspace name (e.g. default, alex)…": ["Nazwa obszaru roboczego (np. default, alex)…", "Имя рабочего пространства (например, default, alex)…", "Name des Arbeitsbereichs (z. B. default, alex)…"],
-    "Switch": ["Przełącz", "Переключиться", "Wechseln"],
-    "New Private": ["Nowy prywatny obszar", "Новое личное пространство", "Neuer privater Bereich"],
-
-    // App-generated UI; server diagnostics and user data are not message keys.
-    "Play": ["Graj", "Играть", "Spielen"],
-    "New copy": ["Nowa kopia", "Новая копия", "Neue Kopie"],
-    "Download puzzle": ["Pobierz łamigłówkę", "Скачать головоломку", "Rätsel herunterladen"],
-    "Delete": ["Usuń", "Удалить", "Löschen"],
+    "Public catalog": ["Katalog publiczny", "Общий каталог", "Öffentlicher Katalog"],
+    "Find a puzzle": ["Szukaj łamigłówki", "Поиск головоломки", "Rätsel suchen"],
+    "Share Current Puzzle": ["Udostępnij bieżącą", "Поделиться текущей", "Aktuelles Rätsel teilen"],
+    "Add & play": ["Dodaj i graj", "Добавить и играть", "Hinzufügen"],
+    "Download puzzle": ["Pobierz łamigłówkę", "Скачать головоломку", "Rätsel laden"],
+    "Delete preset": ["Usuń szablon", "Удалить из каталога", "Vorlage löschen"],
+    "No puzzles match your search.": [
+      "Brak pasujących łamigłówek.",
+      "Подходящих головоломок не найдено.",
+      "Keine passenden Rätsel gefunden.",
+    ],
+    "No shared presets yet.": [
+      "Brak udostępnionych plansz.",
+      "Общих шаблонов пока нет.",
+      "Noch keine öffentlichen Vorlagen.",
+    ],
     "Built-in": ["Wbudowana", "Встроенная", "Integriert"],
     "Shared": ["Udostępniona", "Общая", "Öffentlich"],
-    "Imported": ["Zaimportowana", "Импортированная", "Importiert"],
-    "Custom": ["Własna", "Пользовательская", "Eigene"],
-    "Source": ["Źródło", "Источник", "Quelle"],
-    "Source: {source}": ["Źródło: {source}", "Источник: {source}", "Quelle: {source}"],
     "Solved": ["Rozwiązana", "Решена", "Gelöst"],
     "In progress": ["W trakcie", "В процессе", "In Arbeit"],
     "Open": ["Otwórz", "Открыть", "Öffnen"],
     "Resume": ["Wznów", "Продолжить", "Fortsetzen"],
-    "Current workspace": ["Bieżący obszar roboczy", "Текущее рабочее пространство", "Aktueller Arbeitsbereich"],
-    "Workspace: {name}": ["Obszar roboczy: {name}", "Рабочее пространство: {name}", "Arbeitsbereich: {name}"],
-    "Started fresh copy in your workspace": ["Utworzono nową kopię w Twoim obszarze roboczym", "В вашем рабочем пространстве создана новая копия", "Neue Kopie in deinem Arbeitsbereich erstellt"],
-    "Opened puzzle in your workspace": ["Otwarto łamigłówkę w Twoim obszarze roboczym", "Головоломка открыта в вашем рабочем пространстве", "Rätsel in deinem Arbeitsbereich geöffnet"],
-    "Invalid workspace ID": ["Nieprawidłowy identyfikator obszaru roboczego", "Недопустимый идентификатор рабочего пространства", "Ungültige Kennung für den Arbeitsbereich"],
-    "Switched to workspace {name}": ["Przełączono na obszar roboczy „{name}”", "Вы перешли в рабочее пространство «{name}»", "Zum Arbeitsbereich „{name}“ gewechselt"],
-    "Open a workspace before continuing.": ["Otwórz obszar roboczy, aby kontynuować.", "Откройте рабочее пространство, чтобы продолжить.", "Öffne zuerst einen Arbeitsbereich."],
-    "Browser storage is unavailable. Progress was not saved.": ["Pamięć przeglądarki jest niedostępna. Postęp nie został zapisany.", "Хранилище браузера недоступно. Прогресс не сохранён.", "Browserspeicher nicht verfügbar. Der Fortschritt wurde nicht gespeichert."],
-    "Close other AquaGrid tabs and reload to unlock browser storage.": ["Zamknij inne karty AquaGrid i odśwież stronę.", "Закройте другие вкладки AquaGrid и обновите страницу.", "Schließe andere AquaGrid-Tabs und lade die Seite neu."],
-    "Could not read progress from browser storage.": ["Nie udało się odczytać postępu z pamięci przeglądarki.", "Не удалось прочитать прогресс из хранилища браузера.", "Der Fortschritt konnte nicht aus dem Browserspeicher gelesen werden."],
-    "Progress changed in another tab. Reload before continuing.": ["Postęp zmienił się w innej karcie. Odśwież stronę przed kontynuowaniem.", "Прогресс изменился в другой вкладке. Обновите страницу.", "Der Fortschritt wurde in einem anderen Tab geändert. Lade die Seite neu."],
-    "Could not save progress in this browser. Check available storage and try again.": ["Nie udało się zapisać postępu. Sprawdź wolne miejsce i spróbuj ponownie.", "Не удалось сохранить прогресс. Проверьте свободное место и попробуйте снова.", "Der Fortschritt konnte nicht gespeichert werden. Prüfe den freien Speicherplatz und versuche es erneut."],
-    "Request failed ({status})": ["Żądanie nie powiodło się ({status})", "Не удалось выполнить запрос ({status})", "Anfrage fehlgeschlagen ({status})"],
     "Houses: {count}": ["Domki: {count}", "Домики: {count}", "Häuser: {count}"],
-    "Tanks: {count}": ["Zbiorniki: {count}", "Резервуары: {count}", "Tanks: {count}"],
-    "Conflicts: {count}": ["Konflikty: {count}", "Нарушения: {count}", "Konflikte: {count}"],
+
+    // Dynamic UI / Notifications / Confirmations
+    "Conflicts: {count}": ["Konflikty: {count}", "Конфликты: {count}", "Konflikte: {count}"],
     "…and {count} more": ["…i jeszcze {count}", "…и ещё {count}", "… und {count} weitere"],
-    "No puzzles yet.": ["Nie ma jeszcze łamigłówek.", "Головоломок пока нет.", "Noch keine Rätsel vorhanden."],
-    "No shared presets yet.": ["Nie ma jeszcze udostępnionych plansz.", "Общих шаблонов пока нет.", "Noch keine öffentlichen Vorlagen vorhanden."],
-    "No checkpoints yet. Save one before trying a guess.": ["Nie ma jeszcze punktów zapisu. Zapisz stan planszy, zanim zaryzykujesz ruch.", "Точек сохранения пока нет. Создайте одну, прежде чем пробовать ход наугад.", "Noch keine Speicherpunkte. Setze einen, bevor du einen Zug auf Verdacht machst."],
-    "No moves yet.": ["Nie wykonano jeszcze żadnych ruchów.", "Ходов пока нет.", "Noch keine Züge gemacht."],
-    "Branch": ["Gałąź", "Ветка", "Zweig"],
-    "Branch: {name}": ["Gałąź: {name}", "Ветка: {name}", "Zweig: {name}"],
-    "Step": ["Krok", "Шаг", "Schritt"],
-    "Step {current} / {total}": ["Krok {current} / {total}", "Шаг {current} / {total}", "Schritt {current} / {total}"],
-    "Active worktree": ["Aktywna gałąź", "Активная ветка", "Aktiver Zweig"],
-    "Active branch": ["Aktywna gałąź", "Активная ветка", "Aktiver Zweig"],
-    "Merge into main": ["Scal z main", "Влить в main", "In main übernehmen"],
-    "Merge {name} into main? The source branch will be kept.": ["Scalić {name} z main? Gałąź źródłowa zostanie zachowana.", "Влить «{name}» в main? Исходная ветка останется.", "{name} in main übernehmen? Der Quellzweig bleibt erhalten."],
-    "Merged {name} into main.": ["Scalono {name} z main.", "Ветка «{name}» влита в main.", "{name} wurde in main übernommen."],
-    "No changes to merge.": ["Nie ma zmian do scalenia.", "Нет изменений для слияния.", "Keine Änderungen zum Übernehmen."],
-    "The branch has no recorded common base with main.": ["Brak zapisanego wspólnego stanu z main.", "У этой ветки нет сохранённой общей точки с main.", "Es gibt keinen gespeicherten gemeinsamen Ausgangspunkt mit main."],
-    "Both branches changed row {row}, column {col} differently. Nothing was merged.": ["Obie gałęzie inaczej zmieniły pole w wierszu {row}, kolumnie {col}. Niczego nie scalono.", "Ветки по-разному изменили клетку в строке {row}, столбце {col}. Слияние не выполнено.", "Die Zweige haben Zeile {row}, Spalte {col} unterschiedlich geändert. Es wurde nichts übernommen."],
-    "Merge conflict: the same tank has different links.": ["Konflikt: ten sam zbiornik ma różne połączenia.", "Конфликт: у одного резервуара разные связи.", "Konflikt: Derselbe Tank hat unterschiedliche Verbindungen."],
-    "Merge conflict: two tanks link to the same house.": ["Konflikt: dwa zbiorniki łączą się z tym samym domkiem.", "Конфликт: два резервуара связаны с одним домиком.", "Konflikt: Zwei Tanks sind mit demselben Haus verbunden."],
-    "Merge conflict: a link no longer has a tank.": ["Konflikt: połączenie nie ma już zbiornika.", "Конфликт: у связи больше нет резервуара.", "Konflikt: Zu einer Verbindung fehlt der Tank."],
-    "Rollback": ["Przywróć", "Восстановить", "Wiederherstellen"],
-    "Fork Worktree": ["Utwórz gałąź", "Создать ветку", "Zweig anlegen"],
-    "Worktree deleted": ["Usunięto gałąź", "Ветка удалена", "Zweig gelöscht"],
-    "Forked new worktree from checkpoint": ["Utworzono nową gałąź z punktu zapisu", "Создана новая ветка из точки сохранения", "Neuer Zweig vom Speicherpunkt aus angelegt"],
-    "Rolled back to checkpoint": ["Przywrócono zapisany stan planszy", "Восстановлено состояние из точки сохранения", "Spielstand vom Speicherpunkt wiederhergestellt"],
-    "Checkpoint saved": ["Zapisano stan planszy", "Точка сохранения создана", "Speicherpunkt gesetzt"],
-    "Created and switched to new worktree": ["Utworzono nową gałąź i przełączono na nią", "Создана и открыта новая ветка", "Neuer Zweig angelegt und geöffnet"],
+    "Merge {name} into main? The source branch will be kept.": [
+      "Scalić „{name}” z main? Gałąź źródłowa zostanie zachowana.",
+      "Влить «{name}» в main? Исходная ветка сохранится.",
+      "„{name}“ in main übernehmen? Der Quellzweig bleibt erhalten.",
+    ],
+    "Merged {name} into main.": [
+      "Scalono „{name}” z main.",
+      "Ветка «{name}» влита в main.",
+      "„{name}“ wurde in main übernommen.",
+    ],
+    "Delete branch {name}?": [
+      "Usunąć gałąź „{name}”?",
+      "Удалить ветку «{name}»?",
+      "Zweig „{name}“ löschen?",
+    ],
+    "Branch deleted": ["Usunięto gałąź", "Ветка удалена", "Zweig gelöscht"],
+    "Forked new branch": ["Utworzono nową gałąź", "Создана новая ветка", "Neuer Zweig erstellt"],
+    "Rolled back to checkpoint": [
+      "Przywrócono punkt zapisu",
+      "Восстановлено из точки сохранения",
+      "Speicherpunkt wiederhergestellt",
+    ],
+    "Checkpoint saved": ["Zapisano punkt", "Точка сохранения создана", "Speicherpunkt gesetzt"],
+    "Created and switched to new branch": [
+      "Utworzono nową gałąź i przełączono na nią",
+      "Создана и открыта новая ветка",
+      "Neuer Zweig erstellt und geöffnet",
+    ],
     "Puzzle deleted": ["Usunięto łamigłówkę", "Головоломка удалена", "Rätsel gelöscht"],
-    "Delete this puzzle and its saved progress?": ["Usunąć tę łamigłówkę i zapisany postęp?", "Удалить эту головоломку и сохранённый прогресс?", "Dieses Rätsel und seinen Spielstand löschen?"],
-    "Clear marks and links on this branch? You can undo this.": ["Usunąć oznaczenia i połączenia w tej gałęzi? Możesz to cofnąć.", "Удалить отметки и связи в этой ветке? Это действие можно отменить.", "Markierungen und Verbindungen in diesem Zweig entfernen? Du kannst das rückgängig machen."],
-    "Fill in the full solution? This changes the current board.": ["Wstawić pełne rozwiązanie? Spowoduje to zmianę bieżącej planszy.", "Заполнить поле полным решением? Текущее поле изменится.", "Die vollständige Lösung eintragen? Dadurch ändert sich das aktuelle Spielfeld."],
-    "Solved! Every house is paired 1-to-1 and all clues & spacing rules match.": ["Rozwiązano! Każdy domek ma swój zbiornik, a liczby na krawędziach i odstępy się zgadzają.", "Решено! У каждого домика свой резервуар. Все числа и правила размещения соблюдены.", "Gelöst! Jedes Haus hat seinen eigenen Tank und alle Zahlen und Abstände stimmen."],
-    "Saved game to {filename}": ["Zapisano grę w pliku {filename}", "Игра сохранена в файле {filename}", "Spielstand in {filename} gespeichert"],
-    "Saved game JSON copied": ["Skopiowano zapis gry w formacie JSON", "Сохранение в формате JSON скопировано", "Spielstand als JSON kopiert"],
-    "LLM prompt copied to clipboard": ["Skopiowano polecenie dla LLM do schowka", "Запрос для LLM скопирован в буфер обмена", "LLM-Prompt in die Zwischenablage kopiert"],
-    "Clipboard unavailable — copy from the preview box below": ["Schowek jest niedostępny — skopiuj treść z podglądu poniżej", "Буфер обмена недоступен — скопируйте текст из предпросмотра ниже", "Zwischenablage nicht verfügbar – kopiere den Text aus der Vorschau unten"],
-    "Blank puzzle JSON copied": ["Skopiowano pustą planszę w formacie JSON", "Пустое поле в формате JSON скопировано", "Leeres Rätsel als JSON kopiert"],
-    "Saved game restored (branches & checkpoints loaded)!": ["Wczytano zapisaną grę wraz z gałęziami i punktami zapisu!", "Игра восстановлена вместе с ветками и точками сохранения!", "Spielstand mit Zweigen und Speicherpunkten geladen!"],
-    "Puzzle imported and verified uniquely solvable!": ["Zaimportowano łamigłówkę i potwierdzono, że ma tylko jedno rozwiązanie!", "Головоломка импортирована. Подтверждено, что решение единственное!", "Rätsel importiert und geprüft: Es gibt genau eine Lösung!"],
-    "Custom puzzle created!": ["Utworzono własną łamigłówkę!", "Ваша головоломка создана!", "Eigenes Rätsel erstellt!"],
-    "Published active puzzle to Shared Presets": ["Dodano bieżącą łamigłówkę do udostępnionych plansz", "Текущая головоломка опубликована в общих шаблонах", "Aktuelles Rätsel als öffentliche Vorlage veröffentlicht"],
-    "Row sum: {rows} · Col sum: {cols} · Houses: {houses}": ["Suma wierszy: {rows} · Suma kolumn: {cols} · Domki: {houses}", "Сумма по строкам: {rows} · Сумма по столбцам: {cols} · Домики: {houses}", "Zeilensumme: {rows} · Spaltensumme: {cols} · Häuser: {houses}"],
+    "Preset deleted": ["Usunięto z katalogu", "Удалено из каталога", "Vorlage gelöscht"],
+    "Delete this puzzle and its saved progress?": [
+      "Usunąć tę łamigłówkę i zapisany postęp?",
+      "Удалить эту головоломку и её прогресс?",
+      "Dieses Rätsel und seinen Spielstand löschen?",
+    ],
+    "Delete this preset from the public catalog?": [
+      "Usunąć tę planszę z katalogu publicznego?",
+      "Удалить этот шаблон из общего каталога?",
+      "Diese Vorlage aus dem öffentlichen Katalog löschen?",
+    ],
+    "Clear marks and links on this branch? You can undo this.": [
+      "Wyczyścić oznaczenia i połączenia w tej gałęzi? Możesz to cofnąć.",
+      "Очистить отметки и связи в этой ветке? Это можно отменить.",
+      "Markierungen und Verbindungen in diesem Zweig entfernen? Rückgängig möglich.",
+    ],
+    "Fill in the full solution? This changes the current board.": [
+      "Wstawić pełne rozwiązanie? Zmieni to bieżącą planszę.",
+      "Заполнить поле полным решением? Текущее поле изменится.",
+      "Die vollständige Lösung eintragen? Das ändert das aktuelle Spielfeld.",
+    ],
+    "Solved! Every house is paired 1-to-1 and all clues & spacing rules match.": [
+      "Rozwiązano! Każdy domek ma swój zbiornik, a liczby i odstępy się zgadzają.",
+      "Решено! У каждого домика свой резервуар, все числа и правила соблюдены.",
+      "Gelöst! Jedes Haus hat seinen Tank und alle Zahlen und Abstände stimmen.",
+    ],
+    "Opened puzzle in your library": [
+      "Otwarto łamigłówkę w bibliotece",
+      "Головоломка добавлена в вашу библиотеку",
+      "Rätsel in deiner Bibliothek geöffnet",
+    ],
+    "Saved game to {filename}": [
+      "Zapisano grę w {filename}",
+      "Игра сохранена в {filename}",
+      "Spielstand in {filename} gespeichert",
+    ],
+    "Saved blank puzzle to {filename}": [
+      "Zapisano pustą planszę w {filename}",
+      "Пустое поле сохранено в {filename}",
+      "Leeres Rätsel in {filename} gespeichert",
+    ],
+    "Saved game JSON copied": [
+      "Skopiowano zapis gry JSON",
+      "Сохранение JSON скопировано",
+      "Spielstand als JSON kopiert",
+    ],
+    "LLM prompt copied to clipboard": [
+      "Skopiowano polecenie dla LLM",
+      "Запрос для LLM скопирован",
+      "LLM-Prompt in die Zwischenablage kopiert",
+    ],
+    "Clipboard unavailable — copy from the preview box below": [
+      "Schowek niedostępny — skopiuj z podglądu poniżej",
+      "Буфер обмена недоступен — скопируйте текст ниже",
+      "Zwischenablage nicht verfügbar — aus der Vorschau unten kopieren",
+    ],
+    "Blank puzzle JSON copied": [
+      "Skopiowano pustą planszę JSON",
+      "Пустое поле JSON скопировано",
+      "Leeres Rätsel als JSON kopiert",
+    ],
+    "Saved game restored (branches & checkpoints loaded)!": [
+      "Wczytano zapisaną grę wraz z gałęziami i punktami zapisu!",
+      "Игра восстановлена вместе с ветками и точками сохранения!",
+      "Spielstand mit Zweigen und Speicherpunkten geladen!",
+    ],
+    "Puzzle imported and verified uniquely solvable!": [
+      "Zaimportowano łamigłówkę — ma jednoznaczne rozwiązanie!",
+      "Головоломка импортирована — найдено единственное решение!",
+      "Rätsel importiert und eindeutig lösbar!",
+    ],
+    "Custom puzzle created!": [
+      "Utworzono własną łamigłówkę!",
+      "Головоломка создана!",
+      "Eigenes Rätsel erstellt!",
+    ],
+    "Published active puzzle to Public catalog": [
+      "Dodano bieżącą łamigłówkę do katalogu publicznego",
+      "Текущая головоломка добавлена в общий каталог",
+      "Aktuelles Rätsel im öffentlichen Katalog geteilt",
+    ],
+    "Request failed ({status})": [
+      "Żądanie nie powiodło się ({status})",
+      "Ошибка запроса ({status})",
+      "Anfrage fehlgeschlagen ({status})",
+    ],
+    "Open a workspace before continuing.": [
+      "Nie udało się wczytać danych sesji.",
+      "Не удалось загрузить данные сессии.",
+      "Sitzungsdaten konnten nicht geladen werden.",
+    ],
+    "Browser storage is unavailable. Progress was not saved.": [
+      "Pamięć przeglądarki jest niedostępna. Postęp nie został zapisany.",
+      "Хранилище браузера недоступно. Прогресс не сохранён.",
+      "Browserspeicher nicht verfügbar. Fortschritt nicht gespeichert.",
+    ],
+    "Close other AquaGrid tabs and reload to unlock browser storage.": [
+      "Zamknij inne karty AquaGrid i odśwież stronę.",
+      "Закройте другие вкладки AquaGrid и обновите страницу.",
+      "Schließe andere AquaGrid-Tabs und lade die Seite neu.",
+    ],
+    "Could not read progress from browser storage.": [
+      "Nie udało się odczytać postępu z pamięci przeglądarki.",
+      "Не удалось прочитать прогресс из хранилища браузера.",
+      "Fortschritt konnte nicht aus dem Browserspeicher gelesen werden.",
+    ],
+    "Progress changed in another tab. Reload before continuing.": [
+      "Postęp zmienił się w innej karcie. Odśwież stronę.",
+      "Прогресс изменился в другой вкладке. Обновите страницу.",
+      "Fortschritt wurde in einem anderen Tab geändert. Bitte neu laden.",
+    ],
+    "Could not save progress in this browser. Check available storage and try again.": [
+      "Nie udało się zapisać postępu. Sprawdź wolne miejsce i spróbuj ponownie.",
+      "Не удалось сохранить прогресс. Проверьте место и попробуйте снова.",
+      "Fortschritt konnte nicht gespeichert werden. Speicherplatz prüfen.",
+    ],
+
+    // Exact backend messages
+    "Blank board": ["Pusta plansza", "Пустое поле", "Leeres Feld"],
+    "Reset board": ["Wyczyszczono planszę", "Поле очищено", "Spielfeld geleert"],
+    "Auto-solve (from blank)": ["Rozwiązano od zera", "Авторешение с нуля", "Automatisch gelöst (leer)"],
+    "Auto-solve (from current)": ["Rozwiązano od bieżącego stanu", "Авторешение с текущего", "Automatisch gelöst"],
+    "No changes to merge.": ["Nie ma zmian do scalenia.", "Нет изменений для слияния.", "Keine Änderungen zum Übernehmen."],
+    "The branch has no recorded common base with main.": [
+      "Brak wspólnego punktu bazowego z main.",
+      "У ветки нет общей базовой точки с main.",
+      "Kein gemeinsamer Ausgangspunkt mit main.",
+    ],
+    "Merge conflict: the same tank has different links.": [
+      "Konflikt: ten sam zbiornik ma różne połączenia.",
+      "Конфликт: у одного резервуара разные связи.",
+      "Konflikt: Derselbe Tank hat unterschiedliche Verbindungen.",
+    ],
+    "Merge conflict: two tanks link to the same house.": [
+      "Konflikt: dwa zbiorniki łączą się z tym samym domkiem.",
+      "Конфликт: два резервуара связаны с одним домиком.",
+      "Konflikt: Zwei Tanks sind mit demselben Haus verbunden.",
+    ],
+    "Merge conflict: a link no longer has a tank.": [
+      "Konflikt: połączenie nie ma już zbiornika.",
+      "Конфликт: у связи больше нет резервуара.",
+      "Konflikt: Zu einer Verbindung fehlt der Tank.",
+    ],
+    "Placed tanks cannot form a valid 1-to-1 pairing with adjacent houses": [
+      "Ustawione zbiorniki nie mogą utworzyć poprawnej pary 1-do-1 z domkami",
+      "Расставленные резервуары не могут образовать пары 1-к-1 с соседними домиками",
+      "Gesetzte Tanks lassen sich nicht 1:1 mit angrenzenden Häusern paaren",
+    ],
+    "Puzzle solved cleanly with zero errors!": [
+      "Łamigłówka rozwiązana bezbłędnie!",
+      "Головоломка решена без ошибок!",
+      "Rätsel fehlerfrei gelöst!",
+    ],
+    "Current board is consistent and still solvable.": [
+      "Bieżąca plansza jest spójna i ma rozwiązanie.",
+      "Текущее поле корректно и ещё имеет решение.",
+      "Das aktuelle Spielfeld ist stimmig und noch lösbar.",
+    ],
+    "Board is unsolvable from the current state.": [
+      "Z obecnego stanu nie da się dokończyć łamigłówki.",
+      "Из текущего состояния головоломка не решается.",
+      "Von diesem Zustand aus gibt es keine Lösung.",
+    ],
+    "Board cannot be completed into any valid solution (puzzle has multiple solutions).": [
+      "Obecny stan nie prowadzi do żadnego poprawnego rozwiązania.",
+      "Текущее поле не ведёт ни к одному верному решению.",
+      "Dieser Zustand führt zu keiner gültigen Lösung.",
+    ],
+    "This puzzle definition itself has no valid solution.": [
+      "Sama definicja tej łamigłówki nie ma poprawnego rozwiązania.",
+      "Сама головоломка не имеет корректного решения.",
+      "Dieses Rätsel selbst hat keine gültige Lösung.",
+    ],
+    "Verification reached solver search limit.": [
+      "Sprawdzanie przekroczyło limit kroków.",
+      "Проверка достигла лимита поиска.",
+      "Prüfung hat das Suchlimit erreicht.",
+    ],
+    "Puzzle is already solved!": [
+      "Łamigłówka jest już rozwiązana!",
+      "Головоломка уже решена!",
+      "Das Rätsel ist bereits gelöst!",
+    ],
+    "Current board has a contradiction — undo or run Verify to spot mistakes.": [
+      "Na planszy jest sprzeczność — cofnij ruch lub sprawdź planszę.",
+      "На поле есть противоречие — отмените ход или проверьте поле.",
+      "Widerspruch auf dem Feld — Zug rückgängig machen oder prüfen.",
+    ],
+    "All tanks are placed; check link connections.": [
+      "Wszystkie zbiorniki są ustawione; sprawdź połączenia z domkami.",
+      "Все резервуары расставлены; проверьте связи с домиками.",
+      "Alle Tanks sind gesetzt; prüfe die Verbindungen.",
+    ],
+    "This puzzle has no valid solution.": [
+      "Ta łamigłówka nie ma poprawnego rozwiązania.",
+      "У этой головоломки нет решения.",
+      "Dieses Rätsel hat keine gültige Lösung.",
+    ],
+    "Current board has a contradiction — undo mistakes or run Solve from Blank.": [
+      "Na planszy jest sprzeczność — cofnij błędy.",
+      "На поле есть противоречие — отмените ошибочные ходы.",
+      "Widerspruch auf dem Feld — Fehler rückgängig machen.",
+    ],
+    "Solver reached search node limit.": [
+      "Przekroczono limit wyszukiwania rozwiązania.",
+      "Превышен лимит поиска решения.",
+      "Suchlimit für die Lösung erreicht.",
+    ],
+    "Cannot delete the last remaining puzzle": [
+      "Nie można usunąć ostatniej łamigłówki",
+      "Нельзя удалить последнюю головоломку",
+      "Das letzte verbleibende Rätsel kann nicht gelöscht werden",
+    ],
+    "Cannot delete built-in presets": [
+      "Nie można usunąć wbudowanych łamigłówek",
+      "Нельзя удалить встроенные головоломки",
+      "Integrierte Vorlagen können nicht gelöscht werden",
+    ],
+    "Cannot delete the main branch": [
+      "Nie można usunąć gałęzi main",
+      "Нельзя удалить ветку main",
+      "Der Zweig main kann nicht gelöscht werden",
+    ],
+    "Puzzle is solvable but has multiple solutions.": [
+      "Łamigłówka ma więcej niż jedno rozwiązanie.",
+      "У головоломки несколько решений.",
+      "Das Rätsel hat mehrere Lösungen.",
+    ],
+    "Puzzle is solvable but has multiple valid solutions.": [
+      "Łamigłówka ma więcej niż jedno rozwiązanie.",
+      "У головоломки несколько решений.",
+      "Das Rätsel hat mehrere Lösungen.",
+    ],
+    "Puzzle sums match, but solver found no valid solution.": [
+      "Sumy się zgadzają, ale łamigłówka nie ma poprawnego rozwiązania.",
+      "Суммы сходятся, но у головоломки нет верного решения.",
+      "Summen stimmen, aber das Rätsel hat keine gültige Lösung.",
+    ],
+    "Warning: Puzzle clues/houses passed sum checks, but the solver found NO valid solution (check photo transcription for a misplaced house or digit).": [
+      "Uwaga: sumy się zgadzają, ale łamigłówka nie ma rozwiązania (sprawdź, czy domek lub liczba ze zdjęcia nie są błędne).",
+      "Внимание: суммы сходятся, но решения не найдено (проверьте расположение домиков и цифры).",
+      "Warnung: Summen stimmen, aber es gibt keine gültige Lösung (prüfe Häuser und Zahlen).",
+    ],
   };
+
+  const markNames = {
+    Tank: ["Zbiornik", "Резервуар", "Tank"],
+    Excluded: ["X", "X", "X"],
+    Note: ["Notatka", "Заметка", "Notiz"],
+    Empty: ["Wymaż", "Очистка", "Leer"],
+  };
+
+  // Dynamic regex rules for parameterized backend strings.
+  const dynamicPatterns = [
+    [
+      /^Tanks at \((\d+),(\d+)\) and \((\d+),(\d+)\) touch each other$/,
+      (m) => [
+        `Zbiorniki (${m[1]},${m[2]}) i (${m[3]},${m[4]}) stykają się`,
+        `Резервуары (${m[1]},${m[2]}) и (${m[3]},${m[4]}) соприкасаются`,
+        `Tanks bei (${m[1]},${m[2]}) und (${m[3]},${m[4]}) berühren sich`,
+      ],
+    ],
+    [
+      /^Row (\d+) has (\d+) tanks \(clue is (\d+)\)$/,
+      (m) => [
+        `Wiersz ${m[1]} ma ${m[2]} zbiorniki (cel: ${m[3]})`,
+        `В строке ${m[1]}: ${m[2]} резерв. (нужно ${m[3]})`,
+        `Zeile ${m[1]} hat ${m[2]} Tanks (Ziel: ${m[3]})`,
+      ],
+    ],
+    [
+      /^Row (\d+) can fit at most (\d+) tanks \(clue is (\d+)\)$/,
+      (m) => [
+        `W wierszu ${m[1]} zmieści się maks. ${m[2]} (cel: ${m[3]})`,
+        `В строке ${m[1]} поместится не больше ${m[2]} (нужно ${m[3]})`,
+        `In Zeile ${m[1]} passen höchstens ${m[2]} (Ziel: ${m[3]})`,
+      ],
+    ],
+    [
+      /^Column (\d+) has (\d+) tanks \(clue is (\d+)\)$/,
+      (m) => [
+        `Kolumna ${m[1]} ma ${m[2]} zbiorniki (cel: ${m[3]})`,
+        `В столбце ${m[1]}: ${m[2]} резерв. (нужно ${m[3]})`,
+        `Spalte ${m[1]} hat ${m[2]} Tanks (Ziel: ${m[3]})`,
+      ],
+    ],
+    [
+      /^Column (\d+) can fit at most (\d+) tanks \(clue is (\d+)\)$/,
+      (m) => [
+        `W kolumnie ${m[1]} zmieści się maks. ${m[2]} (cel: ${m[3]})`,
+        `В столбце ${m[1]} поместится не больше ${m[2]} (нужно ${m[3]})`,
+        `In Spalte ${m[1]} passen höchstens ${m[2]} (Ziel: ${m[3]})`,
+      ],
+    ],
+    [
+      /^Invalid link between \((\d+),(\d+)\) and \((\d+),(\d+)\)$/,
+      (m) => [
+        `Nieprawidłowe połączenie (${m[1]},${m[2]}) z (${m[3]},${m[4]})`,
+        `Неверная связь (${m[1]},${m[2]}) и (${m[3]},${m[4]})`,
+        `Ungültige Verbindung (${m[1]},${m[2]}) mit (${m[3]},${m[4]})`,
+      ],
+    ],
+    [
+      /^House at \((\d+),(\d+)\) is linked to (\d+) tanks$/,
+      (m) => [
+        `Domek (${m[1]},${m[2]}) ma ${m[3]} połączenia`,
+        `Домик (${m[1]},${m[2]}) связан с ${m[3]} резерв.`,
+        `Haus (${m[1]},${m[2]}) ist mit ${m[3]} Tanks verbunden`,
+      ],
+    ],
+    [
+      /^Tank at \((\d+),(\d+)\) has no adjacent house$/,
+      (m) => [
+        `Zbiornik (${m[1]},${m[2]}) nie ma sąsiedniego domku`,
+        `У резервуара (${m[1]},${m[2]}) нет соседнего домика`,
+        `Tank (${m[1]},${m[2]}) hat kein angrenzendes Haus`,
+      ],
+    ],
+    [
+      /^House at \((\d+),(\d+)\) has no available cell for a tank$/,
+      (m) => [
+        `Domek (${m[1]},${m[2]}) nie ma wolnego miejsca na zbiornik`,
+        `У домика (${m[1]},${m[2]}) нет свободной клетки для резервуара`,
+        `Haus (${m[1]},${m[2]}) hat kein freies Feld für einen Tank`,
+      ],
+    ],
+    [
+      /^Board is unsolvable from here: (\d+) wrong tank\(s\), (\d+) wrong X mark\(s\), (\d+) wrong link\(s\)\.$/,
+      (m) => [
+        `Błąd na planszy: błędnych zbiorników: ${m[1]}, błędnych X: ${m[2]}, błędnych połączeń: ${m[3]}.`,
+        `Ошибка на поле: неверных резервуаров: ${m[1]}, неверных X: ${m[2]}, неверных связей: ${m[3]}.`,
+        `Nicht lösbar: ${m[1]} falsche Tanks, ${m[2]} falsche X, ${m[3]} falsche Verbindungen.`,
+      ],
+    ],
+    [
+      /^Place a tank at \((\d+),(\d+)\) connected to house \((\d+),(\d+)\)\.$/,
+      (m) => [
+        `Ustaw zbiornik na (${m[1]},${m[2]}) i połącz z domkiem (${m[3]},${m[4]}).`,
+        `Поставьте резервуар на (${m[1]},${m[2]}) и свяжите с домиком (${m[3]},${m[4]}).`,
+        `Setze einen Tank auf (${m[1]},${m[2]}) für Haus (${m[3]},${m[4]}).`,
+      ],
+    ],
+    [
+      /^Solved uniquely in (\d+) node\(s\)\.$/,
+      (m) => [
+        `Rozwiązano jednoznacznie (${m[1]} kroków szukania).`,
+        `Найдено единственное решение (${m[1]} узлов).`,
+        `Eindeutig gelöst (${m[1]} Suchschritte).`,
+      ],
+    ],
+    [
+      /^Solved \((\d+)\+ solutions exist, (\d+) node\(s\)\)\.$/,
+      (m) => [
+        `Rozwiązano (istnieje ${m[1]}+ rozwiązań, ${m[2]} kroków).`,
+        `Решено (существует ${m[1]}+ решений, ${m[2]} узлов).`,
+        `Gelöst (${m[1]}+ Lösungen, ${m[2]} Schritte).`,
+      ],
+    ],
+    [
+      /^Merge conflict at row (\d+), column (\d+)\. Both branches marked this cell differently\.$/,
+      (m) => [
+        `Obie gałęzie inaczej zmieniły pole w wierszu ${m[1]}, kolumnie ${m[2]}. Niczego nie scalono.`,
+        `Ветки по-разному изменили клетку в строке ${m[1]}, столбце ${m[2]}. Слияние не выполнено.`,
+        `Beide Zweige haben Zeile ${m[1]}, Spalte ${m[2]} unterschiedlich geändert. Nichts übernommen.`,
+      ],
+    ],
+    // History steps
+    [
+      /^(Tank|Excluded|Note|Empty) at \((\d+),(\d+)\)$/,
+      (m, idx) => {
+        const label = markNames[m[1]]?.[idx] ?? m[1];
+        return [
+          `${label} (${m[2]},${m[3]})`,
+          `${label} (${m[2]},${m[3]})`,
+          `${label} (${m[2]},${m[3]})`,
+        ];
+      },
+    ],
+    [
+      /^Paint (\d+) cell\(s\) as (Tank|Excluded|Note|Empty)$/,
+      (m, idx) => {
+        const label = markNames[m[2]]?.[idx] ?? m[2];
+        return [
+          `${label} × ${m[1]}`,
+          `${label} × ${m[1]}`,
+          `${label} × ${m[1]}`,
+        ];
+      },
+    ],
+    [
+      /^Link \((\d+),(\d+)\) -> \((\d+),(\d+)\)$/,
+      (m) => [
+        `Połącz (${m[1]},${m[2]}) → (${m[3]},${m[4]})`,
+        `Связь (${m[1]},${m[2]}) → (${m[3]},${m[4]})`,
+        `Verbinden (${m[1]},${m[2]}) → (${m[3]},${m[4]})`,
+      ],
+    ],
+    [
+      /^Unlink \((\d+),(\d+)\)$/,
+      (m) => [
+        `Rozłącz (${m[1]},${m[2]})`,
+        `Убрать связь (${m[1]},${m[2]})`,
+        `Trennen (${m[1]},${m[2]})`,
+      ],
+    ],
+    [
+      /^Toggle row (\d+) mark$/,
+      (m) => [
+        `Przekreśl wiersz ${m[1]}`,
+        `Метка строки ${m[1]}`,
+        `Zeile ${m[1]} markieren`,
+      ],
+    ],
+    [
+      /^Toggle col (\d+) mark$/,
+      (m) => [
+        `Przekreśl kolumnę ${m[1]}`,
+        `Метка столбца ${m[1]}`,
+        `Spalte ${m[1]} markieren`,
+      ],
+    ],
+    [
+      /^Lazy auto-X \((\d+) cells\)$/,
+      (m) => [
+        `Auto-X (${m[1]} pól)`,
+        `Авто-X (${m[1]} кл.)`,
+        `Auto-X (${m[1]} Felder)`,
+      ],
+    ],
+    [
+      /^From checkpoint '(.+)'$/,
+      (m) => [
+        `Z punktu „${m[1]}”`,
+        `Из точки «${m[1]}»`,
+        `Von Punkt „${m[1]}“`,
+      ],
+    ],
+    [
+      /^Restore checkpoint '(.+)'$/,
+      (m) => [
+        `Przywrócono „${m[1]}”`,
+        `Восстановлено «${m[1]}»`,
+        `Punkt „${m[1]}“ geladen`,
+      ],
+    ],
+    [
+      /^Branched from (.+) @ step (\d+)$/,
+      (m) => [
+        `Gałąź od ${m[1]} (#${m[2]})`,
+        `От ${m[1]} (#${m[2]})`,
+        `Von ${m[1]} (#${m[2]})`,
+      ],
+    ],
+    [
+      /^Merged '(.+)' into main$/,
+      (m) => [
+        `Scalono „${m[1]}” z main`,
+        `Слияние «${m[1]}» в main`,
+        `„${m[1]}“ in main übernommen`,
+      ],
+    ],
+  ];
 
   const languageIndexes = { pl: 0, ru: 1, de: 2 };
   let language = "en";
 
+  function translateDynamic(text) {
+    const idx = languageIndexes[language];
+    if (idx === undefined) return text;
+    for (const [pattern, format] of dynamicPatterns) {
+      const match = pattern.exec(text);
+      if (match) return format(match, idx)[idx] ?? text;
+    }
+    return text;
+  }
+
   function t(english, values) {
-    const message = Object.hasOwn(messages, english)
+    let message = Object.hasOwn(messages, english)
       ? (messages[english][languageIndexes[language]] ?? english)
-      : english;
+      : translateDynamic(english);
     if (!values) return message;
     return message.replace(/\{(\w+)\}/g, (token, key) => (
       Object.hasOwn(values, key) ? String(values[key]) : token
@@ -254,7 +777,6 @@
 
     let last = source;
     staticCopy.push(() => {
-      // An app-controlled attribute or node may have changed since capture.
       if (read() !== last) return;
       const translated = source.replace(english, () => t(english));
       if (translated !== last) write(translated);
@@ -262,14 +784,14 @@
     });
   }
 
-  // Snapshot once before app.js renders; later data is never scanned for translations.
+  // Snapshot static HTML copy once before app.js renders dynamic parts.
   const root = document.documentElement;
   const excluded = 'svg, script, style, pre, code, option, [translate="no"]';
   const excludedText = `${excluded}, textarea`;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node.parentElement.closest(excludedText)) continue;
-    remember(() => node.isConnected ? node.data : null, (value) => { node.data = value; });
+    remember(() => (node.isConnected ? node.data : null), (value) => { node.data = value; });
   }
 
   for (const element of root.querySelectorAll("[aria-label], [title], [placeholder]")) {

@@ -498,10 +498,19 @@ body {
 .md-icon-btn-sm {
   width: 32px;
   height: 32px;
+  padding: 0;
 }
 .md-icon-btn-sm .icon {
   width: 16px;
   height: 16px;
+}
+.md-icon-btn.danger-icon {
+  color: var(--md-error);
+  background: transparent;
+}
+.md-icon-btn.danger-icon:hover:not(:disabled) {
+  background: var(--md-error-container);
+  color: var(--md-on-error-container);
 }
 
 /* Expressive Segmented Toolbar */
