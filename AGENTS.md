@@ -1,12 +1,11 @@
 # AGENTS.md
 
-Guidelines and architecture notes for this repository — a **Dockerized Rust WebApp** (styled in **Material Design 3**) for solving **Architekt** (Tents / Houses & Tanks) grid logic puzzles comfortably in the browser, featuring toggleable conflict highlighting, Lazy Mode auto-`X`, a built-in solver/verifier, step-by-step undo/redo, git-worktree-style branching checkpoints, and LLM-friendly JSON puzzle import.
+Guidelines and architecture notes for **AquaGrid** (`https://github.com/blestafist/AquaGrid.git`) — a **Dockerized Rust WebApp** (styled in **Material Design 3**) for solving **Architekt** (Tents / Houses & Tanks) grid logic puzzles comfortably in the browser, featuring toggleable conflict highlighting, Lazy Mode auto-`X`, a built-in solver/verifier, step-by-step undo/redo, git-worktree-style branching checkpoints, and LLM-friendly JSON puzzle import.
 
 ## Strict Workflow Rules
 
 - **NEVER Build Locally**: Do **not** run `cargo build`, `cargo check`, `cargo test`, `cargo clippy`, or `docker build` on the local machine. All building, testing, linting, and Docker image builds must run exclusively via **GitHub Actions** (`.github/workflows/`).
 - **Commit After Every Logical Step**: Create a clean, descriptive git commit after each completed logical unit of work.
-- **Specification Gate**: Confirm requirements, app name, and initial setup with the user before starting code implementation.
 
 ## Puzzle Domain & Rules ("Architekt")
 
