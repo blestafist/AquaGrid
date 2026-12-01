@@ -82,8 +82,17 @@ try {
   await page.locator(".branch-pill", { hasText: "Try a second cell" }).getByRole("button", { name: "Merge into main" }).click();
   await page.locator(".branch-pill.active", { hasText: "main" }).waitFor();
   await second.and(page.locator(".note-cell")).waitFor();
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
+
+  // Hard reset main back to checkpoint (discards merge step, preserves side branch)
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator(".git-commit-row", { hasText: "Browser checkpoint" }).getByRole("button", { name: "Reset branch to here" }).click();
   await second.and(page.locator(".note-cell")).waitFor({ state: "detached" });
+
+  // Archive side branch -> hides from active pills, keeps history in graph & archived list
+  await page.locator(".branch-pill", { hasText: "Try a second cell" }).getByRole("button", { name: "Archive branch" }).click();
+  await page.locator(".branch-pill", { hasText: "Try a second cell" }).waitFor({ state: "detached" });
+  await page.locator("#archivedBranches summary", { hasText: "Archived (1)" }).waitFor();
+  await page.locator(".git-commit-row.is-archived", { hasText: "Try a second cell" }).waitFor();
 
   // Delete a puzzle from Library -> My puzzles
   await page.getByRole("button", { name: "Library", exact: true }).click();
