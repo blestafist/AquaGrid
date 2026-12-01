@@ -759,6 +759,7 @@
     graphEl.append(inner);
 
     state.gitGraphRender = () => drawGitGraphSvg(v, inner, svg, listEl, sorted, laneById, branchById, checkpointsByStep, stepX);
+    state.gitGraphRender();
     requestAnimationFrame(() => {
       if (state.view === v && state.gitGraphRender) state.gitGraphRender();
     });

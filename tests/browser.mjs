@@ -72,7 +72,7 @@ try {
   await page.locator("#inputCheckpointName").fill("Try a second cell");
   await page.locator("#btnForkBranch").click();
   await page.locator(".branch-pill.active", { hasText: "Try a second cell" }).waitFor();
-  assert.ok((await page.locator(".git-graph-svg path").count()) >= 1, "Git graph SVG should draw branch edges");
+  await page.waitForFunction(() => document.querySelectorAll(".git-graph-svg path").length >= 1);
   const second = page.locator(".grid-cell:not(.house-cell)").nth(1);
   await second.focus();
   await page.keyboard.press("3");
