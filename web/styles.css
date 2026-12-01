@@ -171,6 +171,7 @@ body {
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(285px, 318px);
+  align-content: start;
   align-items: start;
   gap: 22px;
   padding: clamp(20px, 3vw, 36px) var(--page-gutter) 36px;
@@ -781,6 +782,7 @@ body {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
+.action-grid .md-btn { padding-inline: 8px; }
 
 .inline-form {
   display: flex;

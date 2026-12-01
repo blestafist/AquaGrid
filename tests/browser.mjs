@@ -12,6 +12,9 @@ try {
   const ready = () => page.locator(".grid-cell[data-position='0,0']").waitFor();
   await page.goto(origin);
   await ready();
+  const heading = await page.locator(".puzzle-heading").boundingBox();
+  const board = await page.locator(".board-toolbar").boundingBox();
+  assert.ok(board.y - heading.y - heading.height < 40, "Board should stay close to the puzzle heading");
   await mkdir("browser-captures", { recursive: true });
   await page.screenshot({ path: "browser-captures/desktop.png", fullPage: true });
 
