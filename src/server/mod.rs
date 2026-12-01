@@ -1,3 +1,4 @@
+use crate::generator::{generate_puzzle, GenerateConfig};
 use crate::history::{BoardAction, PuzzleSession};
 use crate::io::{
     builtin_puzzles, export_game_json, export_puzzle_json, is_saved_game_json, llm_prompt_template,
@@ -6,8 +7,8 @@ use crate::io::{
 use crate::model::{BoardState, Coord, PuzzleDef};
 use crate::rules::{analyze_conflicts, is_solved, ConflictReport};
 use crate::solver::{
-    compute_hint, solve_from_board, solve_puzzle, verify_board, HintResult, SolveResult,
-    VerifyReport,
+    compute_hint, solve_from_board, solve_puzzle, verify_board, DeductionStats, Difficulty,
+    HintResult, SolveResult, VerifyReport,
 };
 use axum::body::{to_bytes, Body};
 use axum::extract::{rejection::JsonRejection, DefaultBodyLimit, Path, Request, State};
@@ -412,6 +413,30 @@ struct EditorCreateReq {
     share_as_preset: bool,
 }
 
+#[derive(Debug, Deserialize)]
+struct GenerateReq {
+    width: usize,
+    height: usize,
+    difficulty: Difficulty,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    seed: Option<u64>,
+    #[serde(default)]
+    share_as_preset: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct GenerateApiResp {
+    requested_difficulty: Difficulty,
+    actual_difficulty: Difficulty,
+    houses_count: usize,
+    stats: DeductionStats,
+    seed: u64,
+    attempts: usize,
+    view: SessionView,
+}
+
 #[derive(Debug, Serialize)]
 struct ExportApiResp {
     filename: String,
@@ -445,6 +470,7 @@ fn operation_router() -> Router {
         .route("/api/export", get(export_active_puzzle))
         .route("/api/export/game", get(export_active_game))
         .route("/api/editor/create", post(create_from_editor))
+        .route("/api/generate", post(generate_random_puzzle))
         .layer(DefaultBodyLimit::max(MAX_REQUEST_BYTES))
 }
 
@@ -1130,6 +1156,48 @@ async fn create_from_editor(
     }))
 }
 
+async fn generate_random_puzzle(
+    Extension(state): Extension<RequestState>,
+    Json(req): Json<GenerateReq>,
+) -> Result<Json<GenerateApiResp>, ApiError> {
+    let config = GenerateConfig {
+        width: req.width,
+        height: req.height,
+        difficulty: req.difficulty,
+        seed: req.seed,
+        title: req.title,
+    };
+
+    let generated = tokio::task::spawn_blocking(move || generate_puzzle(&config))
+        .await
+        .map_err(|e| ApiError::internal(e.to_string()))?
+        .map_err(ApiError::bad_request)?;
+
+    let mut guard = lock_state(&state)?;
+    let id = guard.workspace.alloc_session_id();
+    let mut puzzle = generated.puzzle;
+    puzzle.id = id.clone();
+
+    if req.share_as_preset {
+        guard.presets.publish(&puzzle)?;
+    }
+
+    let houses_count = puzzle.houses.len();
+    let session = PuzzleSession::new(id.clone(), puzzle);
+    guard.workspace.sessions.push(session);
+    guard.workspace.active_session_id = id;
+
+    Ok(Json(GenerateApiResp {
+        requested_difficulty: generated.requested_difficulty,
+        actual_difficulty: generated.actual_difficulty,
+        houses_count,
+        stats: generated.stats,
+        seed: generated.seed,
+        attempts: generated.attempts,
+        view: guard.build_view()?,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1383,5 +1451,30 @@ mod tests {
         assert_eq!(started["data"]["can_undo"], false);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn generate_endpoint_creates_unique_solvable_session() {
+        let dir = std::env::temp_dir().join(format!("aquagrid-gen-{}", std::process::id()));
+        let app = build_router(PresetStore::new(&dir)).unwrap();
+        let generated = success(
+            &app,
+            "/api/generate",
+            "POST",
+            json!({
+                "width": 8,
+                "height": 8,
+                "difficulty": "medium",
+                "seed": 12345
+            }),
+            &Value::Null,
+        )
+        .await;
+
+        assert_eq!(generated["data"]["requested_difficulty"], "medium");
+        assert_eq!(generated["data"]["stats"]["solved"], true);
+        assert_eq!(generated["data"]["view"]["puzzle"]["width"], 8);
+        assert_eq!(generated["data"]["view"]["puzzle"]["height"], 8);
+        assert_eq!(generated["workspace"]["sessions"].as_array().unwrap().len(), 4);
     }
 }
