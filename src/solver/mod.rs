@@ -1,3 +1,7 @@
+pub mod deduce;
+
+pub use deduce::{DeductionStats, Difficulty};
+
 use crate::model::{BoardState, Coord, PlayerCell, PuzzleDef};
 use crate::rules::{analyze_conflicts, ConflictReport};
 use serde::{Deserialize, Serialize};
