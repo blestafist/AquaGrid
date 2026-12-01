@@ -335,7 +335,7 @@
     const previousPosition = gridEl.querySelector('[tabindex="0"]')?.dataset.position;
     const scroll = gridEl.closest(".puzzle-scroll");
     const maxDim = Math.max(width, height);
-    const cellMax = maxDim <= 7 ? "68px" : maxDim <= 11 ? "56px" : maxDim <= 16 ? "46px" : "38px";
+    const cellMax = maxDim <= 7 ? "76px" : maxDim <= 11 ? "66px" : maxDim <= 16 ? "50px" : "40px";
     scroll.style.setProperty("--board-cols", width + 1);
     scroll.style.setProperty("--board-rows", height + 1);
     scroll.style.setProperty("--cell-max", cellMax);
@@ -523,11 +523,16 @@
       branchById.set(b.id, b);
     });
 
-    // Branch selector pills
+    // Branch selector pills (active/unarchived only)
     const pillsEl = document.getElementById("branchPills");
     pillsEl.replaceChildren();
+    const archivedList = [];
     for (const b of sorted) {
       const lane = laneById.get(b.id) ?? 0;
+      if (b.archived) {
+        archivedList.push({ branch: b, lane });
+        continue;
+      }
       const pill = document.createElement("div");
       pill.className = "branch-pill" + (b.id === v.active_branch_id ? " active" : "");
       pill.setAttribute("role", "listitem");
@@ -558,6 +563,15 @@
           mergeBtn.addEventListener("click", () => mergeBranch(b));
           pill.append(mergeBtn);
         }
+        const archBtn = document.createElement("button");
+        archBtn.type = "button";
+        archBtn.className = "branch-pill-action";
+        archBtn.title = t("Archive branch");
+        archBtn.setAttribute("aria-label", t("Archive branch"));
+        archBtn.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-archive"/></svg>`;
+        archBtn.addEventListener("click", () => archiveBranch(b, true));
+        pill.append(archBtn);
+
         const delBtn = document.createElement("button");
         delBtn.type = "button";
         delBtn.className = "branch-pill-action";
@@ -569,6 +583,44 @@
       }
 
       pillsEl.append(pill);
+    }
+
+    // Archived branches drawer
+    const archivedEl = document.getElementById("archivedBranches");
+    archivedEl.replaceChildren();
+    if (archivedList.length === 0) {
+      archivedEl.classList.add("hidden");
+    } else {
+      archivedEl.classList.remove("hidden");
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = t("Archived ({count})", { count: archivedList.length });
+      const list = document.createElement("div");
+      list.className = "archived-list";
+      for (const { branch: b, lane } of archivedList) {
+        const row = document.createElement("div");
+        row.className = "archived-row";
+
+        const label = document.createElement("span");
+        label.className = "archived-row-name";
+        const dot = document.createElement("span");
+        dot.className = "branch-dot";
+        dot.style.background = branchColor(lane);
+        const text = document.createElement("span");
+        text.textContent = b.name;
+        label.append(dot, text);
+
+        const actions = document.createElement("div");
+        actions.className = "git-row-actions";
+        const restoreBtn = makeIconBtn("i-unarchive", "Restore branch", "", () => archiveBranch(b, false));
+        const delBtn = makeIconBtn("i-trash", "Delete branch", "danger-icon", () => deleteBranch(b));
+        actions.append(restoreBtn, delBtn);
+
+        row.append(label, actions);
+        list.append(row);
+      }
+      details.append(summary, list);
+      archivedEl.append(details);
     }
 
     // Group checkpoints by (branch_id, step_index)
@@ -589,15 +641,16 @@
     const childrenByParentStep = new Map();
     const rootBranches = [];
     for (const b of sorted) {
-      if (b.parent_branch_id && branchById.has(b.parent_branch_id)) {
+      if (b.parent_branch_id && b.parent_step_index != null && branchById.has(b.parent_branch_id)) {
         const pBranch = branchById.get(b.parent_branch_id);
-        const pStep = Math.min(b.parent_step_index ?? 0, Math.max(0, pBranch.steps.length - 1));
-        const key = `${b.parent_branch_id}:${pStep}`;
-        if (!childrenByParentStep.has(key)) childrenByParentStep.set(key, []);
-        childrenByParentStep.get(key).push(b);
-      } else {
-        rootBranches.push(b);
+        if (b.parent_step_index < pBranch.steps.length) {
+          const key = `${b.parent_branch_id}:${b.parent_step_index}`;
+          if (!childrenByParentStep.has(key)) childrenByParentStep.set(key, []);
+          childrenByParentStep.get(key).push(b);
+          continue;
+        }
       }
+      rootBranches.push(b);
     }
 
     // Topological newest-first row list
@@ -645,7 +698,7 @@
       const cps = checkpointsByStep.get(`${branch.id}:${step.index}`) || [];
 
       const rowEl = document.createElement("div");
-      rowEl.className = "git-commit-row" + (isHead ? " is-head" : "");
+      rowEl.className = "git-commit-row" + (isHead ? " is-head" : "") + (branch.archived ? " is-archived" : "");
       rowEl.dataset.branchId = branch.id;
       rowEl.dataset.stepIndex = String(step.index);
       rowEl.dataset.lane = String(lane);
@@ -676,6 +729,13 @@
         branchTag.className = "git-tag git-tag-branch";
         branchTag.textContent = branch.name;
         mainLine.append(branchTag);
+
+        if (branch.archived) {
+          const archTag = document.createElement("span");
+          archTag.className = "git-tag git-tag-archived";
+          archTag.textContent = t("Archived");
+          mainLine.append(archTag);
+        }
       }
 
       for (const cp of cps) {
@@ -699,6 +759,20 @@
       forkBtn.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-branch"/></svg>`;
       forkBtn.addEventListener("click", () => forkFromStep(branch.id, step.index));
       rowActions.append(forkBtn);
+
+      if (step.index < branch.steps.length - 1) {
+        const resetBtn = document.createElement("button");
+        resetBtn.type = "button";
+        resetBtn.className = "git-mini-btn danger-mini";
+        resetBtn.title = t("Reset branch to here");
+        resetBtn.setAttribute("aria-label", t("Reset branch to here"));
+        resetBtn.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg>`;
+        resetBtn.addEventListener("click", () => {
+          if (cps.length > 0) resetToCheckpoint(cps[0].id, branch.name);
+          else resetBranchToStep(branch, step.index);
+        });
+        rowActions.append(resetBtn);
+      }
 
       for (const cp of cps) {
         const delCpBtn = document.createElement("button");
@@ -800,10 +874,10 @@
 
     // 1. Fork curves from parent commit to child step 0
     for (const b of sortedBranches) {
-      if (!b.parent_branch_id || !branchById.has(b.parent_branch_id)) continue;
+      if (!b.parent_branch_id || b.parent_step_index == null || !branchById.has(b.parent_branch_id)) continue;
       const pBranch = branchById.get(b.parent_branch_id);
-      const pStep = Math.min(b.parent_step_index ?? 0, Math.max(0, pBranch.steps.length - 1));
-      const parentPt = coords.get(`${b.parent_branch_id}:${pStep}`);
+      if (b.parent_step_index >= pBranch.steps.length) continue;
+      const parentPt = coords.get(`${b.parent_branch_id}:${b.parent_step_index}`);
       const childPt = coords.get(`${b.id}:0`);
       if (!parentPt || !childPt) continue;
       const lane = laneById.get(b.id) ?? 0;
@@ -1013,6 +1087,45 @@
           body: JSON.stringify({ branch_id: branchId }),
         })
       );
+    } catch (err) {
+      showSnackbar(err.message);
+    }
+  }
+
+  async function archiveBranch(branch, archived) {
+    try {
+      applyView(
+        await api("/api/branches/archive", {
+          method: "POST",
+          body: JSON.stringify({ branch_id: branch.id, archived }),
+        })
+      );
+      showSnackbar(archived ? "Branch archived" : "Branch restored");
+    } catch (err) {
+      showSnackbar(err.message);
+    }
+  }
+
+  async function resetBranchToStep(branch, stepIndex) {
+    if (!window.confirm(t("Reset branch {name} to this point and erase all later moves?", { name: branch.name }))) return;
+    try {
+      applyView(
+        await api("/api/branches/reset", {
+          method: "POST",
+          body: JSON.stringify({ branch_id: branch.id, step_index: stepIndex }),
+        })
+      );
+      showSnackbar("Branch history reset to step");
+    } catch (err) {
+      showSnackbar(err.message);
+    }
+  }
+
+  async function resetToCheckpoint(id, branchName) {
+    if (!window.confirm(t("Reset branch {name} to this point and erase all later moves?", { name: branchName }))) return;
+    try {
+      applyView(await api(`/api/checkpoints/${encodeURIComponent(id)}/reset`, { method: "POST" }));
+      showSnackbar("Branch history reset to checkpoint");
     } catch (err) {
       showSnackbar(err.message);
     }

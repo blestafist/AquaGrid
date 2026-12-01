@@ -8,8 +8,8 @@
   --shape-2xl: 32px;
   --shape-pill: 9999px;
   --cell-size: 56px;
-  --page-gutter: clamp(16px, 3vw, 40px);
-  --page-width: 1460px;
+  --page-gutter: clamp(16px, 2.5vw, 36px);
+  --page-width: 1740px;
   --ease-expressive: cubic-bezier(0.2, 0, 0, 1);
 }
 
@@ -197,7 +197,7 @@ body {
 /* Main Workspace */
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(336px, 28vw, 408px);
+  grid-template-columns: minmax(0, 1fr) clamp(350px, 26vw, 440px);
   align-content: start;
   align-items: start;
   gap: 24px;
@@ -703,9 +703,9 @@ body {
     32px,
     min(
       calc((100cqw - 16px) / var(--board-cols, 7) - 2px),
-      calc(66dvh / var(--board-rows, 7) - 2px)
+      calc(74dvh / var(--board-rows, 7) - 2px)
     ),
-    var(--cell-max, 68px)
+    var(--cell-max, 76px)
   );
   overscroll-behavior-inline: contain;
 }
@@ -953,8 +953,8 @@ body {
 .branch-pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 6px 4px 10px;
+  gap: 2px;
+  padding: 4px 6px 4px 12px;
   border-radius: var(--shape-pill);
   background: var(--md-surface-container);
   color: var(--md-on-surface);
@@ -962,8 +962,55 @@ body {
 }
 
 .branch-pill.active {
-  background: var(--md-primary-container);
-  color: var(--md-on-primary-container);
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.archived-branches {
+  border-radius: var(--shape-lg);
+  background: var(--md-surface-container);
+  padding: 6px 10px;
+}
+
+.archived-branches summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--md-on-surface-variant);
+  cursor: pointer;
+  list-style: none;
+}
+.archived-branches summary::-webkit-details-marker { display: none; }
+
+.archived-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+}
+
+.archived-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--shape-md);
+  background: var(--md-surface-container-low);
+}
+
+.archived-row-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .branch-pill-switch {
@@ -1059,6 +1106,10 @@ body {
   color: var(--md-on-primary-container);
 }
 
+.git-commit-row.is-archived {
+  opacity: 0.62;
+}
+
 .git-commit-btn {
   flex: 1 1 auto;
   min-width: 0;
@@ -1116,6 +1167,16 @@ body {
 .git-tag-cp .icon {
   width: 12px;
   height: 12px;
+}
+
+.git-tag-archived {
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface-variant);
+}
+
+.git-mini-btn.danger-mini:hover {
+  color: var(--md-error);
+  background: var(--md-error-container);
 }
 
 .git-row-actions {

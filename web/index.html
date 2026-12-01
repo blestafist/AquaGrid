@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AquaGrid — Architekt Puzzle Studio</title>
-  <link rel="stylesheet" href="/styles.css?v=2" />
+  <link rel="stylesheet" href="/styles.css?v=3" />
 </head>
 <body>
   <svg width="0" height="0" class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -24,7 +24,9 @@
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
     <symbol id="i-hint" viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4M8.5 14.5C7 13.3 6 11.5 6 9.5a6 6 0 1 1 12 0c0 2-1 3.8-2.5 5-.5.4-.8 1-.9 1.5H9.4c-.1-.5-.4-1.1-.9-1.5Z"/></symbol>
     <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4.5-6 3.5-12 5"/></symbol>
-    <symbol id="i-merge" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="16" r="2.5"/><path d="M6 8.5v7M6 8.5c0 4.5 6 4 9.5 6.5"/></symbol>
+    <symbol id="i-merge" viewBox="0 0 24 24"><path d="M6 5v14M18 6v4a4 4 0 0 1-4 4H9m0 0 3-3m-3 3 3 3"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1.5"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8m-9 4h4"/></symbol>
+    <symbol id="i-unarchive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1.5"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8m-7 9v-6m0 0-2.5 2.5M12 11l2.5 2.5"/></symbol>
     <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></symbol>
@@ -84,7 +86,7 @@
           </button>
           <div id="puzzleOptions" class="puzzle-options" popover>
             <button id="btnPublishCurrentTop"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><span>Share to Public catalog</span></button>
-            <button id="btnReset"><svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg><span>Reset board</span></button>
+            <button id="btnReset"><svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg><span>Clear board</span></button>
             <button id="btnDeletePuzzle" class="danger-text" disabled><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span>Delete puzzle</span></button>
           </div>
         </div>
@@ -186,7 +188,9 @@
 
           <div id="branchPills" class="branch-pills" role="list" aria-label="Branches"></div>
 
-          <div id="gitGraph" class="git-graph" aria-label="Git branch history graph"></div>
+          <div id="archivedBranches" class="archived-branches hidden"></div>
+
+          <div id="gitGraph" class="git-graph" aria-label="Branch history"></div>
         </section>
       </aside>
     </main>
@@ -219,8 +223,10 @@
       </section>
 
       <section class="help-section">
-        <h3>Git branches &amp; checkpoints</h3>
-        <p>Save a checkpoint before trying a guess, or create a new branch to explore an alternative solution path without affecting main. Click any commit node on the graph to jump to that step, or merge a branch back into main.</p>
+        <h3>Branches &amp; checkpoints</h3>
+        <p>Think of main as your primary solution and a checkpoint as a bookmark at a moment you trust.</p>
+        <p>Use New branch to open a separate side draft where you can test a guess without changing main. If the guess works out, press the Merge into main arrow to copy those moves back into main.</p>
+        <p>Click any move on the timeline to jump to it. Use Reset branch to here on a checkpoint or earlier move to erase everything that came after it (side branches stay safe). Use Archive to hide finished drafts from the active bar while keeping their history.</p>
       </section>
     </div>
   </dialog>
@@ -382,8 +388,8 @@
   <!-- MD3 Snackbar -->
   <div id="snackbar" class="snackbar hidden" role="status" aria-live="polite"></div>
 
-  <script src="/i18n.js?v=2"></script>
-  <script src="/storage.js?v=2"></script>
-  <script src="/app.js?v=2"></script>
+  <script src="/i18n.js?v=3"></script>
+  <script src="/storage.js?v=3"></script>
+  <script src="/app.js?v=3"></script>
 </body>
 </html>
