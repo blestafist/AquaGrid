@@ -153,6 +153,11 @@ impl AppRuntime {
                         index: idx,
                         description: entry.description.clone(),
                         tanks_count: entry.board.all_tanks(&active.puzzle).len(),
+                        merged_from: entry
+                            .merges
+                            .iter()
+                            .map(|merge| merge.source_id.clone())
+                            .collect(),
                     })
                     .collect(),
             })
@@ -279,6 +284,8 @@ pub struct StepSummary {
     pub index: usize,
     pub description: String,
     pub tanks_count: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub merged_from: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
