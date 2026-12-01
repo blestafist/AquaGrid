@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AquaGrid — Architekt Puzzle Studio</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- MD3 Top App Bar -->
+    <header class="top-app-bar">
+      <div class="brand-group">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+            <path d="M12 3L3 10v10h6v-6h6v6h6V10l-9-7zm0 2.6L19 11v7h-2v-6H7v6H5v-7l7-5.4z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="app-title">AquaGrid</h1>
+          <span class="app-subtitle">Architekt Logic Studio</span>
+        </div>
+      </div>
+
+      <div class="top-controls">
+        <div class="select-wrap">
+          <select id="puzzleSelect" class="md-select" aria-label="Select puzzle"></select>
+        </div>
+        <button id="btnDeletePuzzle" class="md-btn md-btn-text" title="Delete current custom puzzle">Delete</button>
+        <button id="btnOpenEditor" class="md-btn md-btn-tonal">+ New / Editor</button>
+        <button id="btnOpenImport" class="md-btn md-btn-filled">Import JSON / LLM</button>
+        <button id="btnThemeToggle" class="md-icon-btn" title="Toggle Light / Dark theme" aria-label="Toggle theme">
+          <span id="themeIcon">◐</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Left / Center Board Area -->
+      <section class="board-pane">
+        <!-- Toolbar -->
+        <div class="md-card toolbar-card">
+          <div class="segmented-group" role="group" aria-label="Drawing tools">
+            <button class="seg-btn active" data-tool="tank" title="Place Tank / Smart Link (1 or T)">
+              <span class="seg-dot tank-dot"></span> Tank (T)
+            </button>
+            <button class="seg-btn" data-tool="excluded" title="Drag-paint X marks (2 or X)">
+              ✕ Mark X (X)
+            </button>
+            <button class="seg-btn" data-tool="note" title="Drag-paint candidate notes (3 or N)">
+              ✓ Note (N)
+            </button>
+            <button class="seg-btn" data-tool="link" title="Drag from House to Tank to link (4 or L)">
+              ⛓ Link (L)
+            </button>
+            <button class="seg-btn" data-tool="empty" title="Erase cells (5 or E)">
+              ⌫ Erase (E)
+            </button>
+          </div>
+
+          <div class="history-actions">
+            <button id="btnUndo" class="md-btn md-btn-tonal" title="Undo (Ctrl+Z)">↶ Undo</button>
+            <button id="btnRedo" class="md-btn md-btn-tonal" title="Redo (Ctrl+Y)">↷ Redo</button>
+            <button id="btnReset" class="md-btn md-btn-text" title="Reset current branch board">Reset</button>
+          </div>
+        </div>
+
+        <!-- Status / Win / Verification Banner -->
+        <div id="statusBanner" class="status-banner hidden"></div>
+
+        <!-- Puzzle Grid Card -->
+        <div class="md-card grid-card">
+          <div class="grid-meta-bar">
+            <div class="meta-pills">
+              <span id="metaTitle" class="md-chip"></span>
+              <span id="metaProgress" class="md-chip"></span>
+              <span id="metaBranch" class="md-chip md-chip-primary"></span>
+            </div>
+            <div class="hint-caption">
+              Left-click/drag uses active tool · Right-click/drag toggles X · Drag House→Tank to link
+            </div>
+          </div>
+
+          <div class="board-scroll">
+            <div id="boardContainer" class="board-container">
+              <div id="boardGrid" class="board-grid"></div>
+              <svg id="linkOverlay" class="link-overlay" aria-hidden="true"></svg>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Sidebar: Modes, Solver, Worktrees & Checkpoints -->
+      <aside class="sidebar">
+        <!-- Modes & Solver Card -->
+        <section class="md-card sidebar-card">
+          <h2 class="card-title">Assistant &amp; Solver</h2>
+
+          <label class="switch-row" for="toggleConflict">
+            <div>
+              <div class="switch-label">Conflict Highlighting</div>
+              <div class="switch-desc">Highlight touching tanks, clue errors &amp; blocked houses</div>
+            </div>
+            <input id="toggleConflict" type="checkbox" class="md-switch" />
+          </label>
+
+          <label class="switch-row" for="toggleLazy">
+            <div>
+              <div class="switch-label">Lazy Mode (Auto-X)</div>
+              <div class="switch-desc">Auto-mark X around tanks, on 0s, full rows &amp; impossible cells</div>
+            </div>
+            <input id="toggleLazy" type="checkbox" class="md-switch" />
+          </label>
+
+          <div id="conflictBox" class="conflict-box hidden"></div>
+
+          <div class="action-grid">
+            <button id="btnAutoX" class="md-btn md-btn-tonal">Fill Auto-X</button>
+            <button id="btnVerify" class="md-btn md-btn-tonal">Verify Board</button>
+            <button id="btnHint" class="md-btn md-btn-tonal">Hint (+1 Tank)</button>
+            <button id="btnSolve" class="md-btn md-btn-outlined">Auto-Solve</button>
+          </div>
+        </section>
+
+        <!-- Git-Worktree Branches & Checkpoints Card -->
+        <section class="md-card sidebar-card">
+          <div class="card-header-row">
+            <h2 class="card-title">Worktrees &amp; Checkpoints</h2>
+            <span id="stepBadge" class="md-chip">Step 0</span>
+          </div>
+
+          <div class="inline-form">
+            <input id="inputCheckpointName" type="text" class="md-input" placeholder="Checkpoint / branch name…" />
+          </div>
+          <div class="inline-btn-row">
+            <button id="btnSaveCheckpoint" class="md-btn md-btn-filled">Save Checkpoint</button>
+            <button id="btnForkBranch" class="md-btn md-btn-tonal">Fork Worktree</button>
+          </div>
+
+          <div class="subsection-title">Worktree Branches</div>
+          <div id="branchesList" class="item-list"></div>
+
+          <div class="subsection-title">Saved Checkpoints</div>
+          <div id="checkpointsList" class="item-list"></div>
+
+          <details class="timeline-details">
+            <summary class="subsection-title clickable">Move History (Active Branch)</summary>
+            <div id="timelineList" class="timeline-list"></div>
+          </details>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Modal: JSON Import & LLM Prompt -->
+  <div id="modalImport" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="importTitle">
+    <div class="md-dialog">
+      <div class="dialog-header">
+        <h2 id="importTitle" class="dialog-title">Import Puzzle JSON &amp; LLM Prompt</h2>
+        <button class="md-icon-btn" data-close="modalImport" aria-label="Close">✕</button>
+      </div>
+      <div class="dialog-body">
+        <div class="prompt-banner">
+          <div>
+            <strong>Photo → JSON via LLM</strong>
+            <p class="muted-text">Copy this prompt, attach a photo of your puzzle sheet in any multimodal LLM, and paste the JSON below.</p>
+          </div>
+          <div class="prompt-actions">
+            <button id="btnCopyPrompt" class="md-btn md-btn-filled">Copy LLM Prompt</button>
+            <button id="btnExportCurrent" class="md-btn md-btn-tonal">Copy Current Puzzle JSON</button>
+          </div>
+        </div>
+
+        <details class="prompt-preview">
+          <summary>Preview LLM Prompt &amp; JSON Contract</summary>
+          <pre id="llmPromptPreview" class="code-pre"></pre>
+        </details>
+
+        <div class="file-row">
+          <label class="md-btn md-btn-outlined file-label">
+            Upload .json file
+            <input id="fileImportJson" type="file" accept=".json,application/json,.txt" hidden />
+          </label>
+          <span class="muted-text">Or paste JSON directly below:</span>
+        </div>
+
+        <textarea id="textareaImportJson" class="md-textarea" rows="11" placeholder='{"version": 1, "title": "...", "width": 6, "height": 6, "col_clues": [...], "row_clues": [...], "rows": [".H....", ...]}'></textarea>
+        <div id="importErrorBox" class="error-banner hidden"></div>
+      </div>
+      <div class="dialog-footer">
+        <button class="md-btn md-btn-text" data-close="modalImport">Cancel</button>
+        <button id="btnSubmitImport" class="md-btn md-btn-filled">Import &amp; Validate</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: In-App Puzzle Editor -->
+  <div id="modalEditor" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editorTitle">
+    <div class="md-dialog md-dialog-wide">
+      <div class="dialog-header">
+        <h2 id="editorTitle" class="dialog-title">Create Puzzle (Editor)</h2>
+        <button class="md-icon-btn" data-close="modalEditor" aria-label="Close">✕</button>
+      </div>
+      <div class="dialog-body">
+        <div class="editor-controls">
+          <label class="field-label">
+            Title
+            <input id="edTitle" type="text" class="md-input" value="Custom Puzzle" />
+          </label>
+          <label class="field-label small-field">
+            Width
+            <input id="edWidth" type="number" min="2" max="30" value="6" class="md-input" />
+          </label>
+          <label class="field-label small-field">
+            Height
+            <input id="edHeight" type="number" min="2" max="30" value="6" class="md-input" />
+          </label>
+          <button id="btnEdResize" class="md-btn md-btn-tonal">Apply Size</button>
+          <div id="edBalanceChip" class="md-chip">Sums: 0 / 0 · Houses: 0</div>
+        </div>
+        <p class="muted-text">Click grid cells to toggle houses, and enter column/row tank counts along the edges.</p>
+        <div class="board-scroll">
+          <div id="editorGrid" class="editor-grid"></div>
+        </div>
+        <div id="editorErrorBox" class="error-banner hidden"></div>
+      </div>
+      <div class="dialog-footer">
+        <button class="md-btn md-btn-text" data-close="modalEditor">Cancel</button>
+        <button id="btnSubmitEditor" class="md-btn md-btn-filled">Create Puzzle</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MD3 Snackbar -->
+  <div id="snackbar" class="snackbar hidden" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

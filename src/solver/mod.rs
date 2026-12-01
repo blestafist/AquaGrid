@@ -9,6 +9,7 @@ const DEFAULT_MAX_NODES: usize = 200_000;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SolvedBoard {
     pub tanks: BTreeSet<Coord>,
+    #[serde(with = "crate::model::links_serde")]
     pub links: BTreeMap<Coord, Coord>,
 }
 

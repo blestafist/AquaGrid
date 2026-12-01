@@ -1,5 +1,38 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::{BTreeMap, BTreeSet};
+
+/// Serializes `BTreeMap<Coord, Coord>` as a JSON array of `{ tank, house }` objects
+/// since JSON object keys must be strings.
+pub mod links_serde {
+    use super::Coord;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::collections::BTreeMap;
+
+    #[derive(Serialize, Deserialize)]
+    struct LinkEntry {
+        tank: Coord,
+        house: Coord,
+    }
+
+    pub fn serialize<S>(map: &BTreeMap<Coord, Coord>, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let entries: Vec<LinkEntry> = map
+            .iter()
+            .map(|(&tank, &house)| LinkEntry { tank, house })
+            .collect();
+        entries.serialize(serializer)
+    }
+
+    pub fn deserialize<'de, D>(deserializer: D) -> Result<BTreeMap<Coord, Coord>, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let entries = Vec::<LinkEntry>::deserialize(deserializer)?;
+        Ok(entries.into_iter().map(|e| (e.tank, e.house)).collect())
+    }
+}
 
 /// 0-based grid coordinate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -195,6 +228,7 @@ pub enum PlayerCell {
 pub struct BoardState {
     pub cells: Vec<PlayerCell>,
     /// Maps a placed tank coordinate to its paired house coordinate.
+    #[serde(with = "links_serde")]
     pub links: BTreeMap<Coord, Coord>,
     pub crossed_rows: Vec<bool>,
     pub crossed_cols: Vec<bool>,
@@ -350,5 +384,18 @@ mod tests {
         board.set_cell(&p, t2, PlayerCell::Excluded);
         assert_eq!(board.tank_linked_house(t2), None);
         assert_eq!(board.house_linked_tank(h), None);
+    }
+
+    #[test]
+    fn board_state_json_roundtrip_with_links() {
+        let p = sample_puzzle();
+        let mut board = BoardState::new(&p);
+        board.set_cell(&p, Coord::new(0, 0), PlayerCell::Tank);
+        board.set_link(&p, Coord::new(0, 0), Some(Coord::new(0, 1)));
+
+        let json = serde_json::to_string(&board).expect("BoardState must serialize to JSON");
+        let parsed: BoardState =
+            serde_json::from_str(&json).expect("BoardState must deserialize from JSON");
+        assert_eq!(board, parsed);
     }
 }
