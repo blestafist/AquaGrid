@@ -217,7 +217,11 @@ impl SolverState {
 
     fn assign_house(&mut self, puzzle: &PuzzleDef, h_idx: usize, c_idx: usize) -> Result<bool, ()> {
         if let Some(existing) = self.house_assigned[h_idx] {
-            return if existing == c_idx { Ok(false) } else { Err(()) };
+            return if existing == c_idx {
+                Ok(false)
+            } else {
+                Err(())
+            };
         }
         if let Some(other_h) = self.cell_owner[c_idx] {
             return if other_h == h_idx { Ok(false) } else { Err(()) };
@@ -470,7 +474,13 @@ fn propagate(ctx: &SearchCtx<'_>, state: &mut SolverState) -> Result<(), ()> {
         .cells
         .iter()
         .enumerate()
-        .filter_map(|(idx, &d)| if d == CellDomain::Tank { Some(idx) } else { None })
+        .filter_map(|(idx, &d)| {
+            if d == CellDomain::Tank {
+                Some(idx)
+            } else {
+                None
+            }
+        })
         .collect();
     for idx in existing_tanks {
         let c = puzzle.coord(idx);
@@ -563,7 +573,9 @@ fn propagate(ctx: &SearchCtx<'_>, state: &mut SolverState) -> Result<(), ()> {
                     if valid_houses.is_empty() {
                         return Err(());
                     }
-                    if valid_houses.len() == 1 && state.assign_house(puzzle, valid_houses[0], c_idx)? {
+                    if valid_houses.len() == 1
+                        && state.assign_house(puzzle, valid_houses[0], c_idx)?
+                    {
                         changed = true;
                     }
                 }

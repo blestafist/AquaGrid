@@ -393,9 +393,7 @@ impl PuzzleSession {
         from_branch_id: Option<&str>,
         from_step: Option<usize>,
     ) -> Result<Branch, String> {
-        let src_id = from_branch_id
-            .unwrap_or(&self.active_branch_id)
-            .to_string();
+        let src_id = from_branch_id.unwrap_or(&self.active_branch_id).to_string();
         let src = self
             .branches
             .iter()

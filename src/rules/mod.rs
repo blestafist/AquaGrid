@@ -6,15 +6,43 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ConflictKind {
-    TouchingTanks { a: Coord, b: Coord },
-    RowOverCount { row: usize, actual: usize, clue: usize },
-    ColOverCount { col: usize, actual: usize, clue: usize },
-    RowInsufficientSpace { row: usize, max_possible: usize, clue: usize },
-    ColInsufficientSpace { col: usize, max_possible: usize, clue: usize },
-    TankWithoutHouse { tank: Coord },
-    InvalidLink { tank: Coord, house: Coord },
-    HouseMultipleTanks { house: Coord },
-    HouseBlocked { house: Coord },
+    TouchingTanks {
+        a: Coord,
+        b: Coord,
+    },
+    RowOverCount {
+        row: usize,
+        actual: usize,
+        clue: usize,
+    },
+    ColOverCount {
+        col: usize,
+        actual: usize,
+        clue: usize,
+    },
+    RowInsufficientSpace {
+        row: usize,
+        max_possible: usize,
+        clue: usize,
+    },
+    ColInsufficientSpace {
+        col: usize,
+        max_possible: usize,
+        clue: usize,
+    },
+    TankWithoutHouse {
+        tank: Coord,
+    },
+    InvalidLink {
+        tank: Coord,
+        house: Coord,
+    },
+    HouseMultipleTanks {
+        house: Coord,
+    },
+    HouseBlocked {
+        house: Coord,
+    },
     PairingConflict,
 }
 
@@ -78,7 +106,9 @@ pub fn analyze_conflicts(puzzle: &PuzzleDef, board: &BoardState) -> ConflictRepo
             if t1.is_king_adjacent(t2) {
                 report.push_cell(t1);
                 report.push_cell(t2);
-                report.items.push(ConflictKind::TouchingTanks { a: t1, b: t2 });
+                report
+                    .items
+                    .push(ConflictKind::TouchingTanks { a: t1, b: t2 });
                 report.messages.push(format!(
                     "Tanks at ({},{}) and ({},{}) touch each other",
                     t1.row + 1,
@@ -188,7 +218,9 @@ pub fn analyze_conflicts(puzzle: &PuzzleDef, board: &BoardState) -> ConflictRepo
             && t.is_ortho_adjacent(h);
         if !valid {
             report.push_cell(t);
-            report.items.push(ConflictKind::InvalidLink { tank: t, house: h });
+            report
+                .items
+                .push(ConflictKind::InvalidLink { tank: t, house: h });
             report.messages.push(format!(
                 "Invalid link between ({},{}) and ({},{})",
                 t.row + 1,
@@ -207,7 +239,9 @@ pub fn analyze_conflicts(puzzle: &PuzzleDef, board: &BoardState) -> ConflictRepo
             for &t in linked_tanks {
                 report.push_cell(t);
             }
-            report.items.push(ConflictKind::HouseMultipleTanks { house: *h });
+            report
+                .items
+                .push(ConflictKind::HouseMultipleTanks { house: *h });
             report.messages.push(format!(
                 "House at ({},{}) is linked to {} tanks",
                 h.row + 1,
@@ -225,7 +259,9 @@ pub fn analyze_conflicts(puzzle: &PuzzleDef, board: &BoardState) -> ConflictRepo
             .collect();
         if adj_houses.is_empty() {
             report.push_cell(t);
-            report.items.push(ConflictKind::TankWithoutHouse { tank: t });
+            report
+                .items
+                .push(ConflictKind::TankWithoutHouse { tank: t });
             report.messages.push(format!(
                 "Tank at ({},{}) has no adjacent house",
                 t.row + 1,
@@ -243,12 +279,10 @@ pub fn analyze_conflicts(puzzle: &PuzzleDef, board: &BoardState) -> ConflictRepo
             !puzzle.is_house(n)
                 && match board.get(puzzle, n) {
                     PlayerCell::Tank => board.tank_linked_house(n).is_none(),
-                    PlayerCell::Empty | PlayerCell::Note => {
-                        !puzzle
-                            .king_neighbors(n)
-                            .into_iter()
-                            .any(|kn| board.get(puzzle, kn) == PlayerCell::Tank)
-                    }
+                    PlayerCell::Empty | PlayerCell::Note => !puzzle
+                        .king_neighbors(n)
+                        .into_iter()
+                        .any(|kn| board.get(puzzle, kn) == PlayerCell::Tank),
                     PlayerCell::Excluded => false,
                 }
         });

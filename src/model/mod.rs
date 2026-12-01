@@ -182,7 +182,10 @@ impl PuzzleDef {
         }
         for &c in &self.col_clues {
             if c > self.height {
-                return Err(format!("Column clue {c} exceeds grid height {}", self.height));
+                return Err(format!(
+                    "Column clue {c} exceeds grid height {}",
+                    self.height
+                ));
             }
         }
         for &r in &self.row_clues {
@@ -274,7 +277,8 @@ impl BoardState {
                     && tank.is_ortho_adjacent(h) =>
             {
                 // Ensure 1-to-1 invariant for explicit links when reassigning a house.
-                self.links.retain(|&t, &mut existing_h| t == tank || existing_h != h);
+                self.links
+                    .retain(|&t, &mut existing_h| t == tank || existing_h != h);
                 self.links.insert(tank, h);
             }
             _ => {

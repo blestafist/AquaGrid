@@ -42,7 +42,12 @@ impl AppRuntime {
 
     fn active_session_mut(&mut self) -> &mut PuzzleSession {
         let active_id = self.persisted.active_session_id.clone();
-        if let Some(pos) = self.persisted.sessions.iter().position(|s| s.id == active_id) {
+        if let Some(pos) = self
+            .persisted
+            .sessions
+            .iter()
+            .position(|s| s.id == active_id)
+        {
             &mut self.persisted.sessions[pos]
         } else {
             &mut self.persisted.sessions[0]
@@ -351,9 +356,12 @@ pub fn build_router(state: SharedState) -> Router {
 }
 
 fn lock_state(state: &SharedState) -> Result<std::sync::MutexGuard<'_, AppRuntime>, ApiError> {
-    state
-        .lock()
-        .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "Lock poisoned".to_string()))
+    state.lock().map_err(|_| {
+        ApiError(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Lock poisoned".to_string(),
+        )
+    })
 }
 
 async fn serve_index() -> Html<&'static str> {
@@ -361,12 +369,19 @@ async fn serve_index() -> Html<&'static str> {
 }
 
 async fn serve_css() -> Response {
-    ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], STYLES_CSS).into_response()
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        STYLES_CSS,
+    )
+        .into_response()
 }
 
 async fn serve_js() -> Response {
     (
-        [(header::CONTENT_TYPE, "application/javascript; charset=utf-8")],
+        [(
+            header::CONTENT_TYPE,
+            "application/javascript; charset=utf-8",
+        )],
         APP_JS,
     )
         .into_response()
@@ -382,7 +397,12 @@ async fn select_session(
     Json(req): Json<SelectSessionReq>,
 ) -> Result<Json<SessionView>, ApiError> {
     let mut guard = lock_state(&state)?;
-    if !guard.persisted.sessions.iter().any(|s| s.id == req.session_id) {
+    if !guard
+        .persisted
+        .sessions
+        .iter()
+        .any(|s| s.id == req.session_id)
+    {
         return Err(ApiError(
             StatusCode::NOT_FOUND,
             format!("Puzzle session '{}' not found", req.session_id),
@@ -516,7 +536,9 @@ async fn create_checkpoint(
     Json(req): Json<CreateCheckpointReq>,
 ) -> Result<Json<SessionView>, ApiError> {
     let mut guard = lock_state(&state)?;
-    guard.active_session_mut().create_checkpoint(req.name, req.note);
+    guard
+        .active_session_mut()
+        .create_checkpoint(req.name, req.note);
     guard.save()?;
     Ok(Json(guard.build_view()))
 }
@@ -559,7 +581,9 @@ async fn verify_current_board(
     Ok(Json(verify_board(&puzzle, &board)))
 }
 
-async fn hint_current_board(State(state): State<SharedState>) -> Result<Json<HintResult>, ApiError> {
+async fn hint_current_board(
+    State(state): State<SharedState>,
+) -> Result<Json<HintResult>, ApiError> {
     let (puzzle, board) = {
         let guard = lock_state(&state)?;
         let active = guard.active_session();
