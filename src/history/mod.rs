@@ -25,10 +25,6 @@ impl Branch {
         &self.timeline[self.cursor].board
     }
 
-    pub fn current_board_mut(&mut self) -> &mut BoardState {
-        &mut self.timeline[self.cursor].board
-    }
-
     pub fn can_undo(&self) -> bool {
         self.cursor > 0
     }
