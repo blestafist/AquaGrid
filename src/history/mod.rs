@@ -510,7 +510,9 @@ impl PuzzleSession {
             .timeline
             .len();
         if step_index >= len {
-            return Err(format!("Step {step_index} out of range on branch '{branch_id}'"));
+            return Err(format!(
+                "Step {step_index} out of range on branch '{branch_id}'"
+            ));
         }
 
         if let Some(branch) = self.branches.iter_mut().find(|b| b.id == branch_id) {
@@ -820,7 +822,14 @@ mod tests {
         assert!(session.set_branch_archived("main", true).is_err());
         session.set_branch_archived(&side.id, true).unwrap();
         assert_eq!(session.active_branch_id, "main");
-        assert!(session.branches.iter().find(|b| b.id == side.id).unwrap().archived);
+        assert!(
+            session
+                .branches
+                .iter()
+                .find(|b| b.id == side.id)
+                .unwrap()
+                .archived
+        );
 
         // Hard reset main to checkpoint: removes step after cp on main, detaches side's step index
         session.reset_to_checkpoint(&cp.id).unwrap();
