@@ -1,7 +1,8 @@
 use crate::history::{BoardAction, PuzzleSession};
 use crate::io::{
-    export_game_json, export_puzzle_json, is_saved_game_json, llm_prompt_template, parse_game_json,
-    parse_puzzle_json, AppPersistedState, StateStore,
+    builtin_puzzles, export_game_json, export_puzzle_json, is_saved_game_json,
+    llm_prompt_template, parse_game_json, parse_puzzle_json, AppPersistedState, StateStore,
+    WorkspaceState,
 };
 use crate::model::{BoardState, Coord, PuzzleDef};
 use crate::rules::{analyze_conflicts, is_solved, ConflictReport};
@@ -10,11 +11,12 @@ use crate::solver::{
     VerifyReport,
 };
 use axum::extract::{Path, State};
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
 const INDEX_HTML: &str = include_str!("../../web/index.html");
@@ -33,31 +35,29 @@ impl AppRuntime {
         Self { store, persisted }
     }
 
-    fn active_session(&self) -> &PuzzleSession {
-        self.persisted
-            .sessions
-            .iter()
-            .find(|s| s.id == self.persisted.active_session_id)
-            .unwrap_or(&self.persisted.sessions[0])
+    fn workspace_mut(&mut self, workspace_id: &str) -> &mut WorkspaceState {
+        self.persisted.ensure_workspace_mut(workspace_id)
     }
 
-    fn active_session_mut(&mut self) -> &mut PuzzleSession {
-        let active_id = self.persisted.active_session_id.clone();
-        if let Some(pos) = self
-            .persisted
-            .sessions
+    fn active_session(ws: &WorkspaceState) -> &PuzzleSession {
+        ws.sessions
             .iter()
-            .position(|s| s.id == active_id)
-        {
-            &mut self.persisted.sessions[pos]
+            .find(|s| s.id == ws.active_session_id)
+            .unwrap_or(&ws.sessions[0])
+    }
+
+    fn active_session_mut(ws: &mut WorkspaceState) -> &mut PuzzleSession {
+        let active_id = ws.active_session_id.clone();
+        if let Some(pos) = ws.sessions.iter().position(|s| s.id == active_id) {
+            &mut ws.sessions[pos]
         } else {
-            &mut self.persisted.sessions[0]
+            &mut ws.sessions[0]
         }
     }
 
-    fn alloc_session_id(&mut self) -> String {
-        let id = format!("puzzle-{}", self.persisted.next_puzzle_seq);
-        self.persisted.next_puzzle_seq += 1;
+    fn alloc_session_id(ws: &mut WorkspaceState) -> String {
+        let id = format!("puzzle-{}", ws.next_puzzle_seq);
+        ws.next_puzzle_seq += 1;
         id
     }
 
@@ -67,9 +67,25 @@ impl AppRuntime {
             .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e))
     }
 
-    pub fn build_view(&self) -> SessionView {
-        let sessions = self
+    pub fn build_view(&mut self, workspace_id: &str) -> SessionView {
+        let builtin_ids: BTreeSet<String> = builtin_puzzles().into_iter().map(|p| p.id).collect();
+        let shared_presets: Vec<PresetSummary> = self
             .persisted
+            .shared_presets
+            .iter()
+            .map(|p| PresetSummary {
+                id: p.id.clone(),
+                title: p.title.clone(),
+                width: p.width,
+                height: p.height,
+                houses_count: p.houses.len(),
+                is_builtin: builtin_ids.contains(&p.id),
+            })
+            .collect();
+
+        let ws = self.workspace_mut(workspace_id);
+
+        let sessions = ws
             .sessions
             .iter()
             .map(|s| {
@@ -86,7 +102,7 @@ impl AppRuntime {
             })
             .collect();
 
-        let active = self.active_session();
+        let active = Self::active_session(ws);
         let board = active.current_board();
         let conflicts = analyze_conflicts(&active.puzzle, board);
         let solved = is_solved(&active.puzzle, board);
@@ -137,6 +153,8 @@ impl AppRuntime {
         let active_branch = active.active_branch();
 
         SessionView {
+            workspace_id: workspace_id.to_string(),
+            shared_presets,
             sessions,
             active_session_id: active.id.clone(),
             puzzle: PuzzleView {
@@ -175,6 +193,16 @@ impl IntoResponse for ApiError {
         let body = serde_json::json!({ "error": self.1 });
         (self.0, Json(body)).into_response()
     }
+}
+
+#[derive(Debug, Serialize)]
+pub struct PresetSummary {
+    pub id: String,
+    pub title: String,
+    pub width: usize,
+    pub height: usize,
+    pub houses_count: usize,
+    pub is_builtin: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -229,6 +257,8 @@ pub struct CheckpointSummary {
 
 #[derive(Debug, Serialize)]
 pub struct SessionView {
+    pub workspace_id: String,
+    pub shared_presets: Vec<PresetSummary>,
     pub sessions: Vec<SessionSummary>,
     pub active_session_id: String,
     pub puzzle: PuzzleView,
@@ -250,6 +280,13 @@ pub struct SessionView {
 #[derive(Debug, Deserialize)]
 struct SelectSessionReq {
     session_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct StartPresetReq {
+    preset_id: String,
+    #[serde(default)]
+    fresh: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -290,6 +327,8 @@ struct RestoreCheckpointReq {
 #[derive(Debug, Deserialize)]
 struct ImportJsonReq {
     json: String,
+    #[serde(default)]
+    share_as_preset: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -321,6 +360,8 @@ struct EditorCreateReq {
     col_clues: Vec<usize>,
     row_clues: Vec<usize>,
     houses: Vec<Coord>,
+    #[serde(default)]
+    share_as_preset: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -338,6 +379,9 @@ pub fn build_router(state: SharedState) -> Router {
         .route("/api/state", get(get_state))
         .route("/api/sessions/select", post(select_session))
         .route("/api/sessions/{id}", delete(delete_session))
+        .route("/api/presets/start", post(start_shared_preset))
+        .route("/api/presets/publish", post(publish_active_preset))
+        .route("/api/presets/{id}", delete(delete_shared_preset))
         .route("/api/action", post(apply_action))
         .route("/api/undo", post(undo_move))
         .route("/api/redo", post(redo_move))
@@ -368,6 +412,24 @@ fn lock_state(state: &SharedState) -> Result<std::sync::MutexGuard<'_, AppRuntim
     })
 }
 
+fn extract_workspace_id(headers: &HeaderMap) -> String {
+    let raw = headers
+        .get("x-aquagrid-workspace")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("default")
+        .trim();
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .take(48)
+        .collect();
+    if cleaned.is_empty() {
+        "default".to_string()
+    } else {
+        cleaned
+    }
+}
+
 async fn serve_index() -> Html<&'static str> {
     Html(INDEX_HTML)
 }
@@ -391,195 +453,348 @@ async fn serve_js() -> Response {
         .into_response()
 }
 
-async fn get_state(State(state): State<SharedState>) -> Result<Json<SessionView>, ApiError> {
-    let guard = lock_state(&state)?;
-    Ok(Json(guard.build_view()))
+async fn get_state(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+) -> Result<Json<SessionView>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
+    let mut guard = lock_state(&state)?;
+    let existed = guard.persisted.workspaces.contains_key(&ws_id);
+    let view = guard.build_view(&ws_id);
+    if !existed {
+        guard.save()?;
+    }
+    Ok(Json(view))
 }
 
 async fn select_session(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Json(req): Json<SelectSessionReq>,
 ) -> Result<Json<SessionView>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
     let mut guard = lock_state(&state)?;
-    if !guard
-        .persisted
-        .sessions
-        .iter()
-        .any(|s| s.id == req.session_id)
     {
-        return Err(ApiError(
-            StatusCode::NOT_FOUND,
-            format!("Puzzle session '{}' not found", req.session_id),
-        ));
+        let ws = guard.workspace_mut(&ws_id);
+        if !ws.sessions.iter().any(|s| s.id == req.session_id) {
+            return Err(ApiError(
+                StatusCode::NOT_FOUND,
+                format!("Puzzle session '{}' not found", req.session_id),
+            ));
+        }
+        ws.active_session_id = req.session_id;
     }
-    guard.persisted.active_session_id = req.session_id;
     guard.save()?;
-    Ok(Json(guard.build_view()))
+    Ok(Json(guard.build_view(&ws_id)))
 }
 
 async fn delete_session(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<SessionView>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
     let mut guard = lock_state(&state)?;
-    if guard.persisted.sessions.len() <= 1 {
-        return Err(ApiError(
-            StatusCode::BAD_REQUEST,
-            "Cannot delete the last remaining puzzle".to_string(),
-        ));
-    }
-    let prev_len = guard.persisted.sessions.len();
-    guard.persisted.sessions.retain(|s| s.id != id);
-    if guard.persisted.sessions.len() == prev_len {
-        return Err(ApiError(
-            StatusCode::NOT_FOUND,
-            format!("Puzzle session '{id}' not found"),
-        ));
-    }
-    if guard.persisted.active_session_id == id {
-        guard.persisted.active_session_id = guard.persisted.sessions[0].id.clone();
+    {
+        let ws = guard.workspace_mut(&ws_id);
+        if ws.sessions.len() <= 1 {
+            return Err(ApiError(
+                StatusCode::BAD_REQUEST,
+                "Cannot delete the last remaining puzzle".to_string(),
+            ));
+        }
+        let prev_len = ws.sessions.len();
+        ws.sessions.retain(|s| s.id != id);
+        if ws.sessions.len() == prev_len {
+            return Err(ApiError(
+                StatusCode::NOT_FOUND,
+                format!("Puzzle session '{id}' not found"),
+            ));
+        }
+        if ws.active_session_id == id {
+            ws.active_session_id = ws.sessions[0].id.clone();
+        }
     }
     guard.save()?;
-    Ok(Json(guard.build_view()))
+    Ok(Json(guard.build_view(&ws_id)))
+}
+
+async fn start_shared_preset(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    Json(req): Json<StartPresetReq>,
+) -> Result<Json<SessionView>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
+    let mut guard = lock_state(&state)?;
+    let preset = guard
+        .persisted
+        .shared_presets
+        .iter()
+        .find(|p| p.id == req.preset_id)
+        .cloned()
+        .ok_or_else(|| {
+            ApiError(
+                StatusCode::NOT_FOUND,
+                format!("Shared preset '{}' not found", req.preset_id),
+            )
+        })?;
+
+    {
+        let ws = guard.workspace_mut(&ws_id);
+        if !req.fresh {
+            if let Some(existing) = ws.sessions.iter().find(|s| {
+                s.puzzle.width == preset.width
+                    && s.puzzle.height == preset.height
+                    && s.puzzle.col_clues == preset.col_clues
+                    && s.puzzle.row_clues == preset.row_clues
+                    && s.puzzle.houses == preset.houses
+            }) {
+                ws.active_session_id = existing.id.clone();
+                guard.save()?;
+                return Ok(Json(guard.build_view(&ws_id)));
+            }
+        }
+        let new_id = AppRuntime::alloc_session_id(ws);
+        let session = PuzzleSession::new(new_id.clone(), preset);
+        ws.sessions.push(session);
+        ws.active_session_id = new_id;
+    }
+    guard.save()?;
+    Ok(Json(guard.build_view(&ws_id)))
+}
+
+async fn publish_active_preset(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+) -> Result<Json<SessionView>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
+    let mut guard = lock_state(&state)?;
+    let puzzle = {
+        let ws = guard.workspace_mut(&ws_id);
+        AppRuntime::active_session(ws).puzzle.clone()
+    };
+    guard.persisted.publish_preset(&puzzle);
+    guard.save()?;
+    Ok(Json(guard.build_view(&ws_id)))
+}
+
+async fn delete_shared_preset(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<SessionView>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
+    let mut guard = lock_state(&state)?;
+    let is_builtin = builtin_puzzles().iter().any(|p| p.id == id);
+    if is_builtin {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            "Cannot delete built-in presets".to_string(),
+        ));
+    }
+    let prev_len = guard.persisted.shared_presets.len();
+    guard.persisted.shared_presets.retain(|p| p.id != id);
+    if guard.persisted.shared_presets.len() == prev_len {
+        return Err(ApiError(
+            StatusCode::NOT_FOUND,
+            format!("Shared preset '{id}' not found"),
+        ));
+    }
+    guard.save()?;
+    Ok(Json(guard.build_view(&ws_id)))
 }
 
 async fn apply_action(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Json(action): Json<BoardAction>,
 ) -> Result<Json<SessionView>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
     let mut guard = lock_state(&state)?;
-    guard.active_session_mut().apply_action(action);
+    {
+        let ws = guard.workspace_mut(&ws_id);
+        AppRuntime::active_session_mut(ws).apply_action(action);
+    }
     guard.save()?;
-    Ok(Json(guard.build_view()))
+    Ok(Json(guard.build_view(&ws_id)))
 }
 
-async fn undo_move(State(state): State<SharedState>) -> Result<Json<SessionView>, ApiError> {
+async fn undo_move(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+) -> Result<Json<SessionView>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
     let mut guard = lock_state(&state)?;
-    guard.active_session_mut().undo();
+    {
+        let ws = guard.workspace_mut(&ws_id);
+        AppRuntime::active_session_mut(ws).undo();
+    }
     guard.save()?;
-    Ok(Json(guard.build_view()))
+    Ok(Json(guard.build_view(&ws_id)))
 }
 
-async fn redo_move(State(state): State<SharedState>) -> Result<Json<SessionView>, ApiError> {
+async fn redo_move(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+) -> Result<Json<SessionView>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
     let mut guard = lock_state(&state)?;
-    guard.active_session_mut().redo();
+    {
+        let ws = guard.workspace_mut(&ws_id);
+        AppRuntime::active_session_mut(ws).redo();
+    }
     guard.save()?;
-    Ok(Json(guard.build_view()))
+    Ok(Json(guard.build_view(&ws_id)))
 }
 
 async fn jump_step(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Json(req): Json<JumpStepReq>,
 ) -> Result<Json<SessionView>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
     let mut guard = lock_state(&state)?;
-    guard
-        .active_session_mut()
-        .jump_to_step(req.step_index)
-        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
+    {
+        let ws = guard.workspace_mut(&ws_id);
+        AppRuntime::active_session_mut(ws)
+            .jump_to_step(req.step_index)
+            .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
+    }
     guard.save()?;
-    Ok(Json(guard.build_view()))
+    Ok(Json(guard.build_view(&ws_id)))
 }
 
 async fn update_modes(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Json(req): Json<ModesReq>,
 ) -> Result<Json<SessionView>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
     let mut guard = lock_state(&state)?;
-    let session = guard.active_session_mut();
-    if let Some(lazy) = req.lazy_mode {
-        session.set_lazy_mode(lazy);
-    }
-    if let Some(conflict) = req.conflict_mode {
-        session.conflict_mode = conflict;
+    {
+        let ws = guard.workspace_mut(&ws_id);
+        let session = AppRuntime::active_session_mut(ws);
+        if let Some(lazy) = req.lazy_mode {
+            session.set_lazy_mode(lazy);
+        }
+        if let Some(conflict) = req.conflict_mode {
+            session.conflict_mode = conflict;
+        }
     }
     guard.save()?;
-    Ok(Json(guard.build_view()))
+    Ok(Json(guard.build_view(&ws_id)))
 }
 
 async fn fork_branch(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Json(req): Json<ForkBranchReq>,
 ) -> Result<Json<SessionView>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
     let mut guard = lock_state(&state)?;
-    guard
-        .active_session_mut()
-        .fork_branch(req.name, req.from_branch_id.as_deref(), req.from_step)
-        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
+    {
+        let ws = guard.workspace_mut(&ws_id);
+        AppRuntime::active_session_mut(ws)
+            .fork_branch(req.name, req.from_branch_id.as_deref(), req.from_step)
+            .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
+    }
     guard.save()?;
-    Ok(Json(guard.build_view()))
+    Ok(Json(guard.build_view(&ws_id)))
 }
 
 async fn switch_branch(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Json(req): Json<SwitchBranchReq>,
 ) -> Result<Json<SessionView>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
     let mut guard = lock_state(&state)?;
-    guard
-        .active_session_mut()
-        .switch_branch(&req.branch_id)
-        .map_err(|e| ApiError(StatusCode::NOT_FOUND, e))?;
+    {
+        let ws = guard.workspace_mut(&ws_id);
+        AppRuntime::active_session_mut(ws)
+            .switch_branch(&req.branch_id)
+            .map_err(|e| ApiError(StatusCode::NOT_FOUND, e))?;
+    }
     guard.save()?;
-    Ok(Json(guard.build_view()))
+    Ok(Json(guard.build_view(&ws_id)))
 }
 
 async fn delete_branch(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<SessionView>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
     let mut guard = lock_state(&state)?;
-    guard
-        .active_session_mut()
-        .delete_branch(&id)
-        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
+    {
+        let ws = guard.workspace_mut(&ws_id);
+        AppRuntime::active_session_mut(ws)
+            .delete_branch(&id)
+            .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
+    }
     guard.save()?;
-    Ok(Json(guard.build_view()))
+    Ok(Json(guard.build_view(&ws_id)))
 }
 
 async fn create_checkpoint(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Json(req): Json<CreateCheckpointReq>,
 ) -> Result<Json<SessionView>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
     let mut guard = lock_state(&state)?;
-    guard
-        .active_session_mut()
-        .create_checkpoint(req.name, req.note);
+    {
+        let ws = guard.workspace_mut(&ws_id);
+        AppRuntime::active_session_mut(ws).create_checkpoint(req.name, req.note);
+    }
     guard.save()?;
-    Ok(Json(guard.build_view()))
+    Ok(Json(guard.build_view(&ws_id)))
 }
 
 async fn restore_checkpoint(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Path(id): Path<String>,
     Json(req): Json<RestoreCheckpointReq>,
 ) -> Result<Json<SessionView>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
     let mut guard = lock_state(&state)?;
-    guard
-        .active_session_mut()
-        .restore_checkpoint(&id, req.as_new_branch, req.branch_name)
-        .map_err(|e| ApiError(StatusCode::NOT_FOUND, e))?;
+    {
+        let ws = guard.workspace_mut(&ws_id);
+        AppRuntime::active_session_mut(ws)
+            .restore_checkpoint(&id, req.as_new_branch, req.branch_name)
+            .map_err(|e| ApiError(StatusCode::NOT_FOUND, e))?;
+    }
     guard.save()?;
-    Ok(Json(guard.build_view()))
+    Ok(Json(guard.build_view(&ws_id)))
 }
 
 async fn delete_checkpoint(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<SessionView>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
     let mut guard = lock_state(&state)?;
-    guard
-        .active_session_mut()
-        .delete_checkpoint(&id)
-        .map_err(|e| ApiError(StatusCode::NOT_FOUND, e))?;
+    {
+        let ws = guard.workspace_mut(&ws_id);
+        AppRuntime::active_session_mut(ws)
+            .delete_checkpoint(&id)
+            .map_err(|e| ApiError(StatusCode::NOT_FOUND, e))?;
+    }
     guard.save()?;
-    Ok(Json(guard.build_view()))
+    Ok(Json(guard.build_view(&ws_id)))
 }
 
 async fn verify_current_board(
     State(state): State<SharedState>,
+    headers: HeaderMap,
 ) -> Result<Json<VerifyReport>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
     let (puzzle, board) = {
-        let guard = lock_state(&state)?;
-        let active = guard.active_session();
+        let mut guard = lock_state(&state)?;
+        let ws = guard.workspace_mut(&ws_id);
+        let active = AppRuntime::active_session(ws);
         (active.puzzle.clone(), active.current_board().clone())
     };
     Ok(Json(verify_board(&puzzle, &board)))
@@ -587,10 +802,13 @@ async fn verify_current_board(
 
 async fn hint_current_board(
     State(state): State<SharedState>,
+    headers: HeaderMap,
 ) -> Result<Json<HintResult>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
     let (puzzle, board) = {
-        let guard = lock_state(&state)?;
-        let active = guard.active_session();
+        let mut guard = lock_state(&state)?;
+        let ws = guard.workspace_mut(&ws_id);
+        let active = AppRuntime::active_session(ws);
         (active.puzzle.clone(), active.current_board().clone())
     };
     Ok(Json(compute_hint(&puzzle, &board)))
@@ -598,11 +816,14 @@ async fn hint_current_board(
 
 async fn solve_current_board(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Json(req): Json<SolveReq>,
 ) -> Result<Json<SolveApiResp>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
     let (session_id, puzzle, board) = {
-        let guard = lock_state(&state)?;
-        let active = guard.active_session();
+        let mut guard = lock_state(&state)?;
+        let ws = guard.workspace_mut(&ws_id);
+        let active = AppRuntime::active_session(ws);
         (
             active.id.clone(),
             active.puzzle.clone(),
@@ -617,7 +838,7 @@ async fn solve_current_board(
     };
 
     let Some(solution) = solve_res.first_solution().cloned() else {
-        let guard = lock_state(&state)?;
+        let mut guard = lock_state(&state)?;
         let msg = match solve_res {
             SolveResult::Unsolvable { .. } => {
                 if req.from_blank {
@@ -633,26 +854,27 @@ async fn solve_current_board(
         return Ok(Json(SolveApiResp {
             solved: false,
             message: msg,
-            view: guard.build_view(),
+            view: guard.build_view(&ws_id),
         }));
     };
 
     let mut guard = lock_state(&state)?;
-    if guard.active_session().id == session_id {
-        let solved_board = solution.to_board_state(&puzzle);
-        let desc = if req.from_blank {
-            "Auto-solve (from blank)".to_string()
-        } else {
-            "Auto-solve (from current)".to_string()
-        };
-        guard
-            .active_session_mut()
-            .apply_action(BoardAction::ApplySnapshot {
+    {
+        let ws = guard.workspace_mut(&ws_id);
+        if AppRuntime::active_session(ws).id == session_id {
+            let solved_board = solution.to_board_state(&puzzle);
+            let desc = if req.from_blank {
+                "Auto-solve (from blank)".to_string()
+            } else {
+                "Auto-solve (from current)".to_string()
+            };
+            AppRuntime::active_session_mut(ws).apply_action(BoardAction::ApplySnapshot {
                 description: desc,
                 board: solved_board,
             });
-        guard.save()?;
+        }
     }
+    guard.save()?;
 
     let message = match solve_res {
         SolveResult::Unique { nodes_explored, .. } => {
@@ -671,44 +893,67 @@ async fn solve_current_board(
     Ok(Json(SolveApiResp {
         solved: true,
         message,
-        view: guard.build_view(),
+        view: guard.build_view(&ws_id),
     }))
 }
 
 async fn import_puzzle(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Json(req): Json<ImportJsonReq>,
 ) -> Result<Json<ImportApiResp>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
     let mut guard = lock_state(&state)?;
-    let id = guard.alloc_session_id();
 
     if is_saved_game_json(&req.json) {
+        let id = {
+            let ws = guard.workspace_mut(&ws_id);
+            AppRuntime::alloc_session_id(ws)
+        };
         let session =
             parse_game_json(&req.json, &id).map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
-        guard.persisted.sessions.push(session);
-        guard.persisted.active_session_id = id;
+        let puzzle_copy = session.puzzle.clone();
+        {
+            let ws = guard.workspace_mut(&ws_id);
+            ws.sessions.push(session);
+            ws.active_session_id = id;
+        }
+        if req.share_as_preset {
+            guard.persisted.publish_preset(&puzzle_copy);
+        }
         guard.save()?;
         return Ok(Json(ImportApiResp {
             kind: "game".to_string(),
             warnings: Vec::new(),
             unique_solution: None,
-            view: guard.build_view(),
+            view: guard.build_view(&ws_id),
         }));
     }
 
+    let id = {
+        let ws = guard.workspace_mut(&ws_id);
+        AppRuntime::alloc_session_id(ws)
+    };
     let imported =
         parse_puzzle_json(&req.json, &id).map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
+    let puzzle_copy = imported.puzzle.clone();
 
-    let session = PuzzleSession::new(id.clone(), imported.puzzle);
-    guard.persisted.sessions.push(session);
-    guard.persisted.active_session_id = id;
+    {
+        let ws = guard.workspace_mut(&ws_id);
+        let session = PuzzleSession::new(id.clone(), imported.puzzle);
+        ws.sessions.push(session);
+        ws.active_session_id = id;
+    }
+    if req.share_as_preset {
+        guard.persisted.publish_preset(&puzzle_copy);
+    }
     guard.save()?;
 
     Ok(Json(ImportApiResp {
         kind: "blank".to_string(),
         warnings: imported.warnings,
         unique_solution: imported.unique_solution,
-        view: guard.build_view(),
+        view: guard.build_view(&ws_id),
     }))
 }
 
@@ -736,9 +981,12 @@ fn slugify_filename(title: &str) -> String {
 
 async fn export_active_puzzle(
     State(state): State<SharedState>,
+    headers: HeaderMap,
 ) -> Result<Json<ExportApiResp>, ApiError> {
-    let guard = lock_state(&state)?;
-    let puzzle = &guard.active_session().puzzle;
+    let ws_id = extract_workspace_id(&headers);
+    let mut guard = lock_state(&state)?;
+    let ws = guard.workspace_mut(&ws_id);
+    let puzzle = &AppRuntime::active_session(ws).puzzle;
     let json = export_puzzle_json(puzzle);
     let filename = format!("{}-blank.json", slugify_filename(&puzzle.title));
     Ok(Json(ExportApiResp { filename, json }))
@@ -746,20 +994,31 @@ async fn export_active_puzzle(
 
 async fn export_active_game(
     State(state): State<SharedState>,
+    headers: HeaderMap,
 ) -> Result<Json<ExportApiResp>, ApiError> {
-    let guard = lock_state(&state)?;
-    let session = guard.active_session();
+    let ws_id = extract_workspace_id(&headers);
+    let mut guard = lock_state(&state)?;
+    let ws = guard.workspace_mut(&ws_id);
+    let session = AppRuntime::active_session(ws);
     let json = export_game_json(session);
-    let filename = format!("{}-save.aquagrid.json", slugify_filename(&session.puzzle.title));
+    let filename = format!(
+        "{}-save.aquagrid.json",
+        slugify_filename(&session.puzzle.title)
+    );
     Ok(Json(ExportApiResp { filename, json }))
 }
 
 async fn create_from_editor(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Json(req): Json<EditorCreateReq>,
 ) -> Result<Json<ImportApiResp>, ApiError> {
+    let ws_id = extract_workspace_id(&headers);
     let mut guard = lock_state(&state)?;
-    let id = guard.alloc_session_id();
+    let id = {
+        let ws = guard.workspace_mut(&ws_id);
+        AppRuntime::alloc_session_id(ws)
+    };
     let title = if req.title.trim().is_empty() {
         format!("Custom {}x{}", req.width, req.height)
     } else {
@@ -793,32 +1052,60 @@ async fn create_from_editor(
         SolveResult::Aborted { .. } => None,
     };
 
-    let session = PuzzleSession::new(id.clone(), puzzle);
-    guard.persisted.sessions.push(session);
-    guard.persisted.active_session_id = id;
+    let puzzle_copy = puzzle.clone();
+    {
+        let ws = guard.workspace_mut(&ws_id);
+        let session = PuzzleSession::new(id.clone(), puzzle);
+        ws.sessions.push(session);
+        ws.active_session_id = id;
+    }
+    if req.share_as_preset {
+        guard.persisted.publish_preset(&puzzle_copy);
+    }
     guard.save()?;
 
     Ok(Json(ImportApiResp {
         kind: "blank".to_string(),
         warnings,
         unique_solution,
-        view: guard.build_view(),
+        view: guard.build_view(&ws_id),
     }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::PlayerCell;
 
     #[test]
-    fn runtime_initializes_with_builtin_puzzles() {
-        let dir = std::env::temp_dir().join("aquagrid_test_runtime");
+    fn runtime_isolates_workspaces_and_shares_presets() {
+        let dir = std::env::temp_dir().join("aquagrid_test_runtime_ws");
         let _ = std::fs::remove_dir_all(&dir);
-        let runtime = AppRuntime::new(StateStore::new(&dir));
-        let view = runtime.build_view();
-        assert_eq!(view.sessions.len(), 3);
-        assert_eq!(view.puzzle.width, 6);
-        assert!(view.conflict_mode);
-        assert!(!view.lazy_mode);
+        let mut runtime = AppRuntime::new(StateStore::new(&dir));
+
+        {
+            let ws_a = runtime.workspace_mut("pc-a");
+            AppRuntime::active_session_mut(ws_a).apply_action(BoardAction::SetCell {
+                coord: Coord::new(0, 2),
+                mark: PlayerCell::Tank,
+            });
+        }
+
+        let view_a = runtime.build_view("pc-a");
+        let view_b = runtime.build_view("pc-b");
+        assert_eq!(view_a.shared_presets.len(), 3);
+        assert_eq!(view_b.shared_presets.len(), 3);
+        assert_eq!(
+            view_a
+                .board
+                .get(&runtime.persisted.shared_presets[0], Coord::new(0, 2)),
+            PlayerCell::Tank
+        );
+        assert_eq!(
+            view_b
+                .board
+                .get(&runtime.persisted.shared_presets[0], Coord::new(0, 2)),
+            PlayerCell::Empty
+        );
     }
 }
