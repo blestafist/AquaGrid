@@ -28,7 +28,8 @@
         </div>
         <button id="btnDeletePuzzle" class="md-btn md-btn-text" title="Delete current custom puzzle">Delete</button>
         <button id="btnOpenEditor" class="md-btn md-btn-tonal">+ New / Editor</button>
-        <button id="btnOpenImport" class="md-btn md-btn-filled">Import JSON / LLM</button>
+        <button id="btnSaveGameTop" class="md-btn md-btn-tonal" title="Download current game progress as JSON">Save .json</button>
+        <button id="btnOpenImport" class="md-btn md-btn-filled">Import / Load JSON</button>
         <button id="btnThemeToggle" class="md-icon-btn" title="Toggle Light / Dark theme" aria-label="Toggle theme">
           <span id="themeIcon">◐</span>
         </button>
@@ -157,18 +158,20 @@
   <div id="modalImport" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="importTitle">
     <div class="md-dialog">
       <div class="dialog-header">
-        <h2 id="importTitle" class="dialog-title">Import Puzzle JSON &amp; LLM Prompt</h2>
+        <h2 id="importTitle" class="dialog-title">Import / Save JSON &amp; LLM Prompt</h2>
         <button class="md-icon-btn" data-close="modalImport" aria-label="Close">✕</button>
       </div>
       <div class="dialog-body">
         <div class="prompt-banner">
           <div>
-            <strong>Photo → JSON via LLM</strong>
-            <p class="muted-text">Copy this prompt, attach a photo of your puzzle sheet in any multimodal LLM, and paste the JSON below.</p>
+            <strong>Transfer Game or Photo → JSON via LLM</strong>
+            <p class="muted-text">Download/copy your current progress (marks, links, branches, checkpoints) to move to another PC, or copy the LLM prompt for a puzzle photo.</p>
           </div>
           <div class="prompt-actions">
-            <button id="btnCopyPrompt" class="md-btn md-btn-filled">Copy LLM Prompt</button>
-            <button id="btnExportCurrent" class="md-btn md-btn-tonal">Copy Current Puzzle JSON</button>
+            <button id="btnDownloadSave" class="md-btn md-btn-filled">Download Save (.json)</button>
+            <button id="btnCopySave" class="md-btn md-btn-tonal">Copy Save JSON</button>
+            <button id="btnCopyPrompt" class="md-btn md-btn-tonal">Copy LLM Prompt</button>
+            <button id="btnExportCurrent" class="md-btn md-btn-outlined">Copy Blank JSON</button>
           </div>
         </div>
 
@@ -182,7 +185,7 @@
             Upload .json file
             <input id="fileImportJson" type="file" accept=".json,application/json,.txt" hidden />
           </label>
-          <span class="muted-text">Or paste JSON directly below:</span>
+          <span class="muted-text">Paste either a Blank Puzzle JSON or a Saved Game JSON below:</span>
         </div>
 
         <textarea id="textareaImportJson" class="md-textarea" rows="11" placeholder='{"version": 1, "title": "...", "width": 6, "height": 6, "col_clues": [...], "row_clues": [...], "rows": [".H....", ...]}'></textarea>

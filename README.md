@@ -10,7 +10,7 @@ A **Dockerized Rust WebApp** styled in **Material Design 3** for solving **Archi
 - **Lazy Mode (Auto-`X`)**: Automatically fills `X` around placed tanks, in `0` or already-satisfied rows/columns, and in cells with no free adjacent house (fully undoable).
 - **Built-in Solver & Verifier**: Constraint-propagation + backtracking solver for full board verification (flags wrong placements), next-move hints, and one-click solving.
 - **Undo/Redo & Git-Worktree Checkpoints**: Step-by-step history (`Ctrl+Z` / `Ctrl+Y`), clickable timeline, named checkpoints, and independent worktree branches to test hypotheses without losing progress.
-- **JSON Import & LLM Photo-to-JSON Prompt**: Built-in copyable prompt + JSON contract to transcribe paper puzzle photos using any multimodal LLM, plus an interactive in-app puzzle editor.
+- **JSON Import & Portable Game Save**: Built-in copyable LLM prompt + blank JSON contract for paper puzzle photos, interactive puzzle editor, and lightweight `.aquagrid.json` game saves (`Save .json`) to transfer active progress, links, branches, and checkpoints between PCs.
 
 ## Quick Start (Docker / GHCR)
 

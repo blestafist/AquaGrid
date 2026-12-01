@@ -929,6 +929,42 @@
       });
     });
 
+    function downloadJsonFile(filename, text) {
+      const blob = new Blob([text], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    async function downloadCurrentSave() {
+      try {
+        const res = await api("/api/export/game");
+        downloadJsonFile(res.filename, res.json);
+        showSnackbar(`Saved game to ${res.filename}`);
+      } catch (err) {
+        showSnackbar(err.message);
+      }
+    }
+
+    document.getElementById("btnSaveGameTop").addEventListener("click", downloadCurrentSave);
+    document.getElementById("btnDownloadSave").addEventListener("click", downloadCurrentSave);
+
+    document.getElementById("btnCopySave").addEventListener("click", async () => {
+      try {
+        const res = await api("/api/export/game");
+        document.getElementById("textareaImportJson").value = res.json;
+        await navigator.clipboard.writeText(res.json).catch(() => {});
+        showSnackbar("Saved game JSON copied");
+      } catch (err) {
+        showSnackbar(err.message);
+      }
+    });
+
     // Import Modal
     document.getElementById("btnOpenImport").addEventListener("click", () => {
       document.getElementById("importErrorBox").classList.add("hidden");
@@ -950,7 +986,7 @@
         const res = await api("/api/export");
         document.getElementById("textareaImportJson").value = res.json;
         await navigator.clipboard.writeText(res.json).catch(() => {});
-        showSnackbar("Current puzzle JSON copied");
+        showSnackbar("Blank puzzle JSON copied");
       } catch (err) {
         showSnackbar(err.message);
       }
@@ -977,7 +1013,9 @@
         });
         document.getElementById("modalImport").classList.add("hidden");
         applyView(res.view);
-        if (res.warnings.length > 0) {
+        if (res.kind === "game") {
+          showSnackbar("Saved game restored (branches & checkpoints loaded)!");
+        } else if (res.warnings.length > 0) {
           showStatusBanner("warning", res.warnings.join(" "));
         } else {
           showSnackbar("Puzzle imported and verified uniquely solvable!");
