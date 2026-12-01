@@ -926,6 +926,11 @@ body {
   gap: 8px;
 }
 
+.action-grid .md-btn {
+  padding-inline: 10px;
+  font-size: 0.84rem;
+}
+
 .quiet-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1022,6 +1027,7 @@ body {
   position: absolute;
   top: 0;
   left: 0;
+  z-index: 2;
   pointer-events: none;
   overflow: visible;
 }
@@ -1459,9 +1465,15 @@ dialog::backdrop {
   }
   .seg-btn kbd { display: none; }
   .sidebar-card { padding: 18px; }
+  .action-grid .md-btn { padding-inline: 8px; font-size: 0.8rem; gap: 5px; }
+  .action-grid .md-btn .icon { width: 17px; height: 17px; }
   .dialog-header, .dialog-body, .dialog-footer { padding-inline: 16px; }
   .dialog-footer { flex-wrap: wrap; }
   .modal-tabs { flex-wrap: wrap; border-radius: var(--shape-xl); }
+}
+
+.theme-switching *, .theme-switching *::before, .theme-switching *::after {
+  transition: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

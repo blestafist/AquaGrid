@@ -1363,9 +1363,12 @@
     document.getElementById("btnThemeToggle").addEventListener("click", () => {
       const root = document.documentElement;
       const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      root.classList.add("theme-switching");
       root.setAttribute("data-theme", next);
       localStorage.setItem("aquagrid_theme", next);
       syncThemeButtonLabel(next);
+      void root.offsetHeight;
+      requestAnimationFrame(() => root.classList.remove("theme-switching"));
     });
 
     const savedTheme = localStorage.getItem("aquagrid_theme");
