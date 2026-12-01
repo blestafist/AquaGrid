@@ -1,0 +1,560 @@
+use crate::model::{BoardState, Coord, PlayerCell, PuzzleDef};
+use crate::rules::{auto_link_candidate, compute_lazy_exclusions};
+use serde::{Deserialize, Serialize};
+
+/// A single recorded board state in a branch timeline.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HistoryEntry {
+    pub description: String,
+    pub board: BoardState,
+}
+
+/// An independent solving worktree/branch with its own Undo/Redo timeline.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Branch {
+    pub id: String,
+    pub name: String,
+    pub parent_branch_id: Option<String>,
+    pub parent_step_index: Option<usize>,
+    pub timeline: Vec<HistoryEntry>,
+    pub cursor: usize,
+}
+
+impl Branch {
+    pub fn current_board(&self) -> &BoardState {
+        &self.timeline[self.cursor].board
+    }
+
+    pub fn current_board_mut(&mut self) -> &mut BoardState {
+        &mut self.timeline[self.cursor].board
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.cursor > 0
+    }
+
+    pub fn can_redo(&self) -> bool {
+        self.cursor + 1 < self.timeline.len()
+    }
+}
+
+/// A named snapshot / bookmark pointing to a specific branch and step.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Checkpoint {
+    pub id: String,
+    pub name: String,
+    pub branch_id: String,
+    pub step_index: usize,
+    pub board: BoardState,
+    pub note: String,
+}
+
+/// All deterministic actions that mutate a puzzle board through the history pipeline.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum BoardAction {
+    SetCell {
+        coord: Coord,
+        mark: PlayerCell,
+    },
+    PaintCells {
+        coords: Vec<Coord>,
+        mark: PlayerCell,
+    },
+    SetLink {
+        tank: Coord,
+        house: Option<Coord>,
+    },
+    ToggleRowCrossed {
+        row: usize,
+    },
+    ToggleColCrossed {
+        col: usize,
+    },
+    ApplyLazyAutoX,
+    ApplySnapshot {
+        description: String,
+        board: BoardState,
+    },
+    ResetBoard,
+}
+
+/// Full solving session for a puzzle, including worktree branches and checkpoints.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PuzzleSession {
+    pub id: String,
+    pub puzzle: PuzzleDef,
+    pub lazy_mode: bool,
+    pub conflict_mode: bool,
+    pub branches: Vec<Branch>,
+    pub active_branch_id: String,
+    pub checkpoints: Vec<Checkpoint>,
+    next_seq: usize,
+}
+
+impl PuzzleSession {
+    /// Creates a new solving session with a single `main` branch.
+    pub fn new(id: impl Into<String>, puzzle: PuzzleDef) -> Self {
+        let initial = BoardState::new(&puzzle);
+        let main_branch = Branch {
+            id: "main".to_string(),
+            name: "main".to_string(),
+            parent_branch_id: None,
+            parent_step_index: None,
+            timeline: vec![HistoryEntry {
+                description: "Blank board".to_string(),
+                board: initial,
+            }],
+            cursor: 0,
+        };
+        Self {
+            id: id.into(),
+            puzzle,
+            lazy_mode: false,
+            conflict_mode: true,
+            branches: vec![main_branch],
+            active_branch_id: "main".to_string(),
+            checkpoints: Vec::new(),
+            next_seq: 1,
+        }
+    }
+
+    fn alloc_id(&mut self, prefix: &str) -> String {
+        let id = format!("{prefix}-{}", self.next_seq);
+        self.next_seq += 1;
+        id
+    }
+
+    /// Returns a reference to the active branch.
+    pub fn active_branch(&self) -> &Branch {
+        self.branches
+            .iter()
+            .find(|b| b.id == self.active_branch_id)
+            .unwrap_or(&self.branches[0])
+    }
+
+    fn active_branch_mut(&mut self) -> &mut Branch {
+        let active_id = self.active_branch_id.clone();
+        self.branches
+            .iter_mut()
+            .find(|b| b.id == active_id)
+            .expect("active branch must exist")
+    }
+
+    /// Returns the currently displayed board state.
+    pub fn current_board(&self) -> &BoardState {
+        self.active_branch().current_board()
+    }
+
+    /// Applies an action to the active branch, pushing a new undoable entry if the board changed.
+    pub fn apply_action(&mut self, action: BoardAction) -> bool {
+        let puzzle = self.puzzle.clone();
+        let lazy_mode = self.lazy_mode;
+        let current = self.current_board().clone();
+        let mut next = current.clone();
+
+        let description = match action {
+            BoardAction::SetCell { coord, mark } => {
+                if !puzzle.in_bounds(coord) || puzzle.is_house(coord) {
+                    return false;
+                }
+                next.set_cell(&puzzle, coord, mark);
+                if mark == PlayerCell::Tank {
+                    if let Some(house) = auto_link_candidate(&puzzle, &next, coord) {
+                        next.set_link(&puzzle, coord, Some(house));
+                    }
+                    if lazy_mode {
+                        for ex in compute_lazy_exclusions(&puzzle, &next) {
+                            next.set_cell(&puzzle, ex, PlayerCell::Excluded);
+                        }
+                    }
+                }
+                format!("{mark:?} at ({},{})", coord.row + 1, coord.col + 1)
+            }
+            BoardAction::PaintCells { coords, mark } => {
+                if mark == PlayerCell::Tank {
+                    for &coord in &coords {
+                        if puzzle.in_bounds(coord) && !puzzle.is_house(coord) {
+                            next.set_cell(&puzzle, coord, PlayerCell::Tank);
+                            if let Some(house) = auto_link_candidate(&puzzle, &next, coord) {
+                                next.set_link(&puzzle, coord, Some(house));
+                            }
+                        }
+                    }
+                    if lazy_mode {
+                        for ex in compute_lazy_exclusions(&puzzle, &next) {
+                            next.set_cell(&puzzle, ex, PlayerCell::Excluded);
+                        }
+                    }
+                } else {
+                    for &coord in &coords {
+                        if puzzle.in_bounds(coord) && !puzzle.is_house(coord) {
+                            next.set_cell(&puzzle, coord, mark);
+                        }
+                    }
+                }
+                format!("Paint {} cell(s) as {mark:?}", coords.len())
+            }
+            BoardAction::SetLink { tank, house } => {
+                if next.get(&puzzle, tank) != PlayerCell::Tank {
+                    return false;
+                }
+                next.set_link(&puzzle, tank, house);
+                if lazy_mode && house.is_some() {
+                    for ex in compute_lazy_exclusions(&puzzle, &next) {
+                        next.set_cell(&puzzle, ex, PlayerCell::Excluded);
+                    }
+                }
+                match house {
+                    Some(h) => format!(
+                        "Link ({},{}) -> ({},{})",
+                        tank.row + 1,
+                        tank.col + 1,
+                        h.row + 1,
+                        h.col + 1
+                    ),
+                    None => format!("Unlink ({},{})", tank.row + 1, tank.col + 1),
+                }
+            }
+            BoardAction::ToggleRowCrossed { row } => {
+                if row >= puzzle.height {
+                    return false;
+                }
+                next.crossed_rows[row] = !next.crossed_rows[row];
+                format!("Toggle row {} mark", row + 1)
+            }
+            BoardAction::ToggleColCrossed { col } => {
+                if col >= puzzle.width {
+                    return false;
+                }
+                next.crossed_cols[col] = !next.crossed_cols[col];
+                format!("Toggle col {} mark", col + 1)
+            }
+            BoardAction::ApplyLazyAutoX => {
+                let exclusions = compute_lazy_exclusions(&puzzle, &next);
+                if exclusions.is_empty() {
+                    return false;
+                }
+                for ex in &exclusions {
+                    next.set_cell(&puzzle, *ex, PlayerCell::Excluded);
+                }
+                format!("Lazy auto-X ({} cells)", exclusions.len())
+            }
+            BoardAction::ApplySnapshot { description, board } => {
+                next = board;
+                description
+            }
+            BoardAction::ResetBoard => {
+                next = BoardState::new(&puzzle);
+                "Reset board".to_string()
+            }
+        };
+
+        if next == current {
+            return false;
+        }
+
+        let branch = self.active_branch_mut();
+        branch.timeline.truncate(branch.cursor + 1);
+        branch.timeline.push(HistoryEntry {
+            description,
+            board: next,
+        });
+        branch.cursor = branch.timeline.len() - 1;
+        true
+    }
+
+    /// Toggles Lazy Mode and immediately applies auto-X if turning it on.
+    pub fn set_lazy_mode(&mut self, enabled: bool) {
+        self.lazy_mode = enabled;
+        if enabled {
+            self.apply_action(BoardAction::ApplyLazyAutoX);
+        }
+    }
+
+    /// Steps one move backward on the active branch.
+    pub fn undo(&mut self) -> bool {
+        let branch = self.active_branch_mut();
+        if branch.cursor > 0 {
+            branch.cursor -= 1;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Steps one move forward on the active branch.
+    pub fn redo(&mut self) -> bool {
+        let branch = self.active_branch_mut();
+        if branch.cursor + 1 < branch.timeline.len() {
+            branch.cursor += 1;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Jumps directly to a specific historical move index on the active branch.
+    pub fn jump_to_step(&mut self, step_index: usize) -> Result<(), String> {
+        let branch = self.active_branch_mut();
+        if step_index >= branch.timeline.len() {
+            return Err(format!("Step index {step_index} out of range"));
+        }
+        branch.cursor = step_index;
+        Ok(())
+    }
+
+    /// Creates a named checkpoint bookmark at the active branch's current cursor.
+    pub fn create_checkpoint(&mut self, name: Option<String>, note: Option<String>) -> Checkpoint {
+        let branch = self.active_branch().clone();
+        let cp_id = self.alloc_id("cp");
+        let label = name
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| format!("{} @ step {}", branch.name, branch.cursor));
+        let cp = Checkpoint {
+            id: cp_id,
+            name: label,
+            branch_id: branch.id,
+            step_index: branch.cursor,
+            board: branch.current_board().clone(),
+            note: note.unwrap_or_default(),
+        };
+        self.checkpoints.push(cp.clone());
+        cp
+    }
+
+    /// Restores a checkpoint. If `as_new_branch` is true, creates a new worktree branch from
+    /// that checkpoint; otherwise switches to the checkpoint's branch and rewinds to its step
+    /// (or applies the snapshot if that branch/step was overwritten).
+    pub fn restore_checkpoint(
+        &mut self,
+        checkpoint_id: &str,
+        as_new_branch: bool,
+        branch_name: Option<String>,
+    ) -> Result<(), String> {
+        let cp = self
+            .checkpoints
+            .iter()
+            .find(|c| c.id == checkpoint_id)
+            .cloned()
+            .ok_or_else(|| format!("Checkpoint '{checkpoint_id}' not found"))?;
+
+        if as_new_branch {
+            let b_id = self.alloc_id("wt");
+            let name = branch_name
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| format!("worktree/{}", cp.name));
+            let branch = Branch {
+                id: b_id.clone(),
+                name,
+                parent_branch_id: Some(cp.branch_id),
+                parent_step_index: Some(cp.step_index),
+                timeline: vec![HistoryEntry {
+                    description: format!("From checkpoint '{}'", cp.name),
+                    board: cp.board,
+                }],
+                cursor: 0,
+            };
+            self.branches.push(branch);
+            self.active_branch_id = b_id;
+            return Ok(());
+        }
+
+        if let Some(branch) = self.branches.iter_mut().find(|b| b.id == cp.branch_id) {
+            if cp.step_index < branch.timeline.len()
+                && branch.timeline[cp.step_index].board == cp.board
+            {
+                branch.cursor = cp.step_index;
+                self.active_branch_id = cp.branch_id;
+                return Ok(());
+            }
+        }
+
+        // Fallback if branch timeline diverged or was deleted: restore snapshot onto active branch.
+        self.apply_action(BoardAction::ApplySnapshot {
+            description: format!("Restore checkpoint '{}'", cp.name),
+            board: cp.board,
+        });
+        Ok(())
+    }
+
+    /// Deletes a checkpoint bookmark.
+    pub fn delete_checkpoint(&mut self, checkpoint_id: &str) -> Result<(), String> {
+        let prev_len = self.checkpoints.len();
+        self.checkpoints.retain(|c| c.id != checkpoint_id);
+        if self.checkpoints.len() == prev_len {
+            return Err(format!("Checkpoint '{checkpoint_id}' not found"));
+        }
+        Ok(())
+    }
+
+    /// Creates a new git-worktree-style branch from the given branch/step (defaults to active).
+    pub fn fork_branch(
+        &mut self,
+        name: Option<String>,
+        from_branch_id: Option<&str>,
+        from_step: Option<usize>,
+    ) -> Result<Branch, String> {
+        let src_id = from_branch_id
+            .unwrap_or(&self.active_branch_id)
+            .to_string();
+        let src = self
+            .branches
+            .iter()
+            .find(|b| b.id == src_id)
+            .cloned()
+            .ok_or_else(|| format!("Source branch '{src_id}' not found"))?;
+        let step_idx = from_step.unwrap_or(src.cursor);
+        if step_idx >= src.timeline.len() {
+            return Err(format!("Step {step_idx} out of range on branch '{src_id}'"));
+        }
+
+        let b_id = self.alloc_id("wt");
+        let label = name
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| format!("hypothesis-{}", self.branches.len()));
+
+        let new_branch = Branch {
+            id: b_id.clone(),
+            name: label,
+            parent_branch_id: Some(src.id),
+            parent_step_index: Some(step_idx),
+            timeline: vec![HistoryEntry {
+                description: format!("Branched from {} @ step {}", src.name, step_idx),
+                board: src.timeline[step_idx].board.clone(),
+            }],
+            cursor: 0,
+        };
+        self.branches.push(new_branch.clone());
+        self.active_branch_id = b_id;
+        Ok(new_branch)
+    }
+
+    /// Switches active worktree branch.
+    pub fn switch_branch(&mut self, branch_id: &str) -> Result<(), String> {
+        if !self.branches.iter().any(|b| b.id == branch_id) {
+            return Err(format!("Branch '{branch_id}' not found"));
+        }
+        self.active_branch_id = branch_id.to_string();
+        Ok(())
+    }
+
+    /// Deletes a non-main branch (switching back to `main` if it was active).
+    pub fn delete_branch(&mut self, branch_id: &str) -> Result<(), String> {
+        if branch_id == "main" || self.branches.len() <= 1 {
+            return Err("Cannot delete the main branch".to_string());
+        }
+        let prev_len = self.branches.len();
+        self.branches.retain(|b| b.id != branch_id);
+        if self.branches.len() == prev_len {
+            return Err(format!("Branch '{branch_id}' not found"));
+        }
+        if self.active_branch_id == branch_id {
+            self.active_branch_id = "main".to_string();
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_puzzle() -> PuzzleDef {
+        PuzzleDef::new(
+            "test-4x4",
+            "Test 4x4",
+            4,
+            4,
+            vec![1, 0, 1, 1],
+            vec![1, 1, 0, 1],
+            [Coord::new(0, 1), Coord::new(1, 3), Coord::new(3, 1)],
+        )
+    }
+
+    #[test]
+    fn undo_redo_and_branch_worktree_isolation() {
+        let p = sample_puzzle();
+        let mut session = PuzzleSession::new("s1", p.clone());
+
+        assert!(session.apply_action(BoardAction::SetCell {
+            coord: Coord::new(0, 0),
+            mark: PlayerCell::Tank,
+        }));
+        assert_eq!(
+            session.current_board().get(&p, Coord::new(0, 0)),
+            PlayerCell::Tank
+        );
+
+        let cp = session.create_checkpoint(Some("before-guess".to_string()), None);
+
+        // Fork worktree branch A
+        let b_a = session
+            .fork_branch(Some("guess-a".to_string()), None, None)
+            .unwrap();
+        assert_eq!(session.active_branch_id, b_a.id);
+        session.apply_action(BoardAction::SetCell {
+            coord: Coord::new(1, 2),
+            mark: PlayerCell::Tank,
+        });
+
+        // Switch back to main -> guess-a's move is NOT on main
+        session.switch_branch("main").unwrap();
+        assert_eq!(
+            session.current_board().get(&p, Coord::new(1, 2)),
+            PlayerCell::Empty
+        );
+
+        // Undo on main
+        assert!(session.undo());
+        assert_eq!(
+            session.current_board().get(&p, Coord::new(0, 0)),
+            PlayerCell::Empty
+        );
+
+        // Restore checkpoint -> jumps back to step 1 on main
+        session.restore_checkpoint(&cp.id, false, None).unwrap();
+        assert_eq!(
+            session.current_board().get(&p, Coord::new(0, 0)),
+            PlayerCell::Tank
+        );
+
+        // Switch back to guess-a -> its progress is still preserved
+        session.switch_branch(&b_a.id).unwrap();
+        assert_eq!(
+            session.current_board().get(&p, Coord::new(1, 2)),
+            PlayerCell::Tank
+        );
+    }
+
+    #[test]
+    fn lazy_mode_auto_x_reverts_atomically_on_undo() {
+        let p = sample_puzzle();
+        let mut session = PuzzleSession::new("s2", p.clone());
+        session.lazy_mode = true;
+
+        session.apply_action(BoardAction::SetCell {
+            coord: Coord::new(0, 0),
+            mark: PlayerCell::Tank,
+        });
+        // Row 0 is satisfied & (1,0) neighbors (0,0) -> Lazy Mode marked (1,0) as Excluded.
+        assert_eq!(
+            session.current_board().get(&p, Coord::new(1, 0)),
+            PlayerCell::Excluded
+        );
+
+        // Single undo reverts both the tank and the auto-X exclusions.
+        assert!(session.undo());
+        assert_eq!(
+            session.current_board().get(&p, Coord::new(0, 0)),
+            PlayerCell::Empty
+        );
+        assert_eq!(
+            session.current_board().get(&p, Coord::new(1, 0)),
+            PlayerCell::Empty
+        );
+    }
+}
