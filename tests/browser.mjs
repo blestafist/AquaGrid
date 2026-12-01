@@ -12,18 +12,34 @@ try {
   const ready = () => page.locator(".grid-cell[data-position='0,0']").waitFor();
   await page.goto(origin);
   await ready();
+
+  // Verify clutter was removed and board scales comfortably
+  assert.equal(await page.locator("#metaBranch, #stepBadge, #boardHint, .library-workspaces").count(), 0);
   const heading = await page.locator(".puzzle-heading").boundingBox();
   const board = await page.locator(".board-toolbar").boundingBox();
   assert.ok(board.y - heading.y - heading.height < 40, "Board should stay close to the puzzle heading");
+  const cellBox = await page.locator(".grid-cell[data-position='0,0']").boundingBox();
+  assert.ok(cellBox.width >= 54, `Expected larger cozy grid cells on desktop, got ${cellBox.width}px`);
+
   await mkdir("browser-captures", { recursive: true });
   await page.screenshot({ path: "browser-captures/desktop.png", fullPage: true });
 
+  // Separate Import / Export dialog tabs
+  await page.getByRole("button", { name: "Import / Export", exact: true }).click();
+  await page.getByRole("tab", { name: "Export" }).click();
+  await page.getByRole("button", { name: "Download Save (.json)" }).waitFor();
+  await page.getByRole("tab", { name: "Photo → JSON" }).click();
+  await page.getByRole("button", { name: "Copy LLM Prompt" }).waitFor();
+  await page.keyboard.press("Escape");
+
+  // Library: public catalog download + add & play + delete from My puzzles
   await page.getByRole("button", { name: "Library", exact: true }).click();
-  await page.getByRole("button", { name: "Public catalog" }).click();
+  await page.getByRole("tab", { name: "Public catalog" }).click();
   const entries = page.locator("#sharedPresetsList .catalog-entry");
   await entries.first().waitFor();
   const [download] = await Promise.all([
-    page.waitForEvent("download"), entries.first().getByRole("button", { name: "Download puzzle" }).click(),
+    page.waitForEvent("download"),
+    entries.first().getByRole("button", { name: "Download puzzle" }).click(),
   ]);
   const blank = JSON.parse(await readFile(await download.path(), "utf8"));
   assert.ok(blank.rows.every((row) => /^[.H]+$/.test(row)));
@@ -31,21 +47,20 @@ try {
   await entries.first().getByRole("button", { name: "Add & play" }).click();
   await page.locator("#modalPresets").waitFor({ state: "hidden" });
 
+  // Place mark, save checkpoint on Git graph, reload, undo/redo
   const cell = page.locator(".grid-cell:not(.house-cell)").first();
   const mark = page.locator(".grid-cell:not(.house-cell)").first().and(page.locator(".excluded-cell"));
   await cell.focus();
   await page.keyboard.press("2");
   await page.keyboard.press("Enter");
   await mark.waitFor();
-  await page.locator(".progress-details > summary").click();
   await page.locator("#inputCheckpointName").fill("Browser checkpoint");
   await page.locator("#btnSaveCheckpoint").click();
-  await page.getByText("Browser checkpoint", { exact: true }).waitFor();
+  await page.locator(".git-tag-cp", { hasText: "Browser checkpoint" }).waitFor();
   await page.reload();
   await ready();
   await mark.waitFor();
-  await page.locator(".progress-details > summary").click();
-  await page.getByText("Browser checkpoint", { exact: true }).waitFor();
+  await page.locator(".git-tag-cp", { hasText: "Browser checkpoint" }).waitFor();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await mark.waitFor({ state: "detached" });
   await page.reload();
@@ -53,21 +68,31 @@ try {
   await page.getByRole("button", { name: "Redo", exact: true }).click();
   await mark.waitFor();
 
-  await page.locator(".progress-details > summary").click();
+  // Git branch fork, SVG graph check, merge into main, undo merge
   await page.locator("#inputCheckpointName").fill("Try a second cell");
   await page.locator("#btnForkBranch").click();
-  await page.locator("#metaBranch").getByText("Try a second cell", { exact: false }).waitFor();
+  await page.locator(".branch-pill.active", { hasText: "Try a second cell" }).waitFor();
+  assert.ok((await page.locator(".git-graph-svg path").count()) >= 1, "Git graph SVG should draw branch edges");
   const second = page.locator(".grid-cell:not(.house-cell)").nth(1);
   await second.focus();
   await page.keyboard.press("3");
   await page.keyboard.press("Enter");
   await second.and(page.locator(".note-cell")).waitFor();
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Merge into main" }).click();
-  await page.getByText("Branch: main", { exact: true }).waitFor();
+  await page.locator(".branch-pill", { hasText: "Try a second cell" }).getByRole("button", { name: "Merge into main" }).click();
+  await page.locator(".branch-pill.active", { hasText: "main" }).waitFor();
   await second.and(page.locator(".note-cell")).waitFor();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await second.and(page.locator(".note-cell")).waitFor({ state: "detached" });
+
+  // Delete a puzzle from Library -> My puzzles
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  const initialCount = await page.locator("#localPuzzlesList .catalog-entry").count();
+  assert.ok(initialCount >= 2);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator("#localPuzzlesList .catalog-entry").last().getByRole("button", { name: "Delete puzzle" }).click();
+  await page.waitForFunction((expected) => document.querySelectorAll("#localPuzzlesList .catalog-entry").length === expected, initialCount - 1);
+  await page.keyboard.press("Escape");
 
   const fresh = await browser.newPage();
   await fresh.goto(origin);
@@ -79,6 +104,7 @@ try {
   });
   assert.ok(!files.includes("aquagrid_state.json"), `Server wrote a progress file: ${files}`);
 
+  // Mobile responsive, translations, How to play, and Dark theme capture
   const phone = await browser.newContext({ locale: "en-US", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const mobile = await phone.newPage();
   await mobile.goto(origin);
@@ -86,7 +112,10 @@ try {
   assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await mobile.screenshot({ path: "browser-captures/mobile.png", fullPage: true });
   for (const [locale, title] of [
-    ["pl", "Jak grać w Architekta"], ["ru", "Как играть в «Архитект»"], ["de", "So spielst du Architekt"], ["en", "How to play Architekt"],
+    ["pl", "Jak grać w Architekta"],
+    ["ru", "Как играть в «Архитект»"],
+    ["de", "So spielst du Architekt"],
+    ["en", "How to play Architekt"],
   ]) {
     await mobile.locator("#languageSelect").selectOption(locale);
     await mobile.locator("#btnBoardHelp").tap();
