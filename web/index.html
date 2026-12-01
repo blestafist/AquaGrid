@@ -27,9 +27,11 @@
           <select id="puzzleSelect" class="md-select" aria-label="Select puzzle"></select>
         </div>
         <button id="btnDeletePuzzle" class="md-btn md-btn-text" title="Delete current custom puzzle">Delete</button>
+        <button id="btnOpenPresets" class="md-btn md-btn-tonal">Shared Presets</button>
         <button id="btnOpenEditor" class="md-btn md-btn-tonal">+ New / Editor</button>
         <button id="btnSaveGameTop" class="md-btn md-btn-tonal" title="Download current game progress as JSON">Save .json</button>
         <button id="btnOpenImport" class="md-btn md-btn-filled">Import / Load JSON</button>
+        <button id="btnWorkspaceChip" class="md-chip md-chip-btn" title="Switch or isolate browser workspace"></button>
         <button id="btnThemeToggle" class="md-icon-btn" title="Toggle Light / Dark theme" aria-label="Toggle theme">
           <span id="themeIcon">◐</span>
         </button>
@@ -189,6 +191,10 @@
         </div>
 
         <textarea id="textareaImportJson" class="md-textarea" rows="11" placeholder='{"version": 1, "title": "...", "width": 6, "height": 6, "col_clues": [...], "row_clues": [...], "rows": [".H....", ...]}'></textarea>
+        <label class="checkbox-row">
+          <input id="chkImportSharePreset" type="checkbox" checked />
+          <span>Also publish to Shared Presets (so other people can start their own copy)</span>
+        </label>
         <div id="importErrorBox" class="error-banner hidden"></div>
       </div>
       <div class="dialog-footer">
@@ -226,11 +232,48 @@
         <div class="board-scroll">
           <div id="editorGrid" class="editor-grid"></div>
         </div>
+        <label class="checkbox-row">
+          <input id="chkEditorSharePreset" type="checkbox" checked />
+          <span>Also publish to Shared Presets</span>
+        </label>
         <div id="editorErrorBox" class="error-banner hidden"></div>
       </div>
       <div class="dialog-footer">
         <button class="md-btn md-btn-text" data-close="modalEditor">Cancel</button>
         <button id="btnSubmitEditor" class="md-btn md-btn-filled">Create Puzzle</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Shared Presets & Private Workspace -->
+  <div id="modalPresets" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="presetsTitle">
+    <div class="md-dialog">
+      <div class="dialog-header">
+        <h2 id="presetsTitle" class="dialog-title">Shared Presets &amp; Workspace</h2>
+        <button class="md-icon-btn" data-close="modalPresets" aria-label="Close">✕</button>
+      </div>
+      <div class="dialog-body">
+        <div class="prompt-banner">
+          <div>
+            <strong>Shared Puzzle Library</strong>
+            <p class="muted-text">Starting a preset creates/opens your own independent copy without affecting anyone else.</p>
+          </div>
+          <button id="btnPublishCurrent" class="md-btn md-btn-filled">Share Current Puzzle</button>
+        </div>
+
+        <div id="sharedPresetsList" class="item-list"></div>
+
+        <div class="subsection-title">Browser Workspace (No Accounts)</div>
+        <p class="muted-text">Each browser automatically gets its own isolated workspace. You can also switch to an existing workspace (like <code>default</code> after redeploy) or create a fresh private one.</p>
+        <div class="inline-form">
+          <input id="inputWorkspaceId" type="text" class="md-input" placeholder="Workspace name (e.g. default, alex)…" />
+          <button id="btnSwitchWorkspace" class="md-btn md-btn-tonal">Switch</button>
+          <button id="btnNewWorkspace" class="md-btn md-btn-outlined">New Private</button>
+        </div>
+        <div id="workspacesList" class="item-list"></div>
+      </div>
+      <div class="dialog-footer">
+        <button class="md-btn md-btn-text" data-close="modalPresets">Close</button>
       </div>
     </div>
   </div>

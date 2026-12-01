@@ -11,6 +11,7 @@ A **Dockerized Rust WebApp** styled in **Material Design 3** for solving **Archi
 - **Built-in Solver & Verifier**: Constraint-propagation + backtracking solver for full board verification (flags wrong placements), next-move hints, and one-click solving.
 - **Undo/Redo & Git-Worktree Checkpoints**: Step-by-step history (`Ctrl+Z` / `Ctrl+Y`), clickable timeline, named checkpoints, and independent worktree branches to test hypotheses without losing progress.
 - **JSON Import & Portable Game Save**: Built-in copyable LLM prompt + blank JSON contract for paper puzzle photos, interactive puzzle editor, and lightweight `.aquagrid.json` game saves (`Save .json`) to transfer active progress, links, branches, and checkpoints between PCs.
+- **Per-Browser Workspaces & Shared Presets**: No accounts required — each browser gets its own isolated workspace automatically while sharing a common **Shared Presets** library (`Share Current Puzzle` / `Open / Play`). Legacy single-workspace state migrates cleanly to `default`.
 
 ## Quick Start (Docker / GHCR)
 

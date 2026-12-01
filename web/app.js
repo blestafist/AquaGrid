@@ -60,9 +60,35 @@
     document.getElementById("statusBanner").classList.add("hidden");
   }
 
+  function getWorkspaceId() {
+    let ws = localStorage.getItem("aquagrid_workspace_id");
+    if (!ws) {
+      const rnd =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID().slice(0, 8)
+          : Math.random().toString(36).slice(2, 10);
+      ws = `ws-${rnd}`;
+      localStorage.setItem("aquagrid_workspace_id", ws);
+    }
+    return ws;
+  }
+
+  function setWorkspaceId(ws) {
+    const clean = String(ws || "")
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, "")
+      .slice(0, 48);
+    if (!clean) return false;
+    localStorage.setItem("aquagrid_workspace_id", clean);
+    return true;
+  }
+
   async function api(path, options = {}) {
     const resp = await fetch(path, {
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-AquaGrid-Workspace": getWorkspaceId(),
+      },
       ...options,
     });
     const data = await resp.json().catch(() => ({}));
@@ -114,6 +140,101 @@
       select.appendChild(opt);
     }
     document.getElementById("btnDeletePuzzle").disabled = v.sessions.length <= 1;
+    document.getElementById("btnWorkspaceChip").textContent = `WS: ${v.workspace_id}`;
+    renderPresetsModal(v);
+  }
+
+  function renderPresetsModal(v) {
+    const pList = document.getElementById("sharedPresetsList");
+    if (!pList) return;
+    pList.innerHTML = "";
+    for (const p of v.shared_presets || []) {
+      const item = document.createElement("div");
+      item.className = "wt-item";
+      const badge = p.is_builtin ? "Built-in" : "Shared";
+      item.innerHTML = `
+        <div class="wt-top">
+          <span class="wt-name">${escapeHtml(p.title)} (${p.width}×${p.height})</span>
+          <span class="wt-meta">${p.houses_count} houses · ${badge}</span>
+        </div>
+        <div class="wt-actions"></div>
+      `;
+      const actions = item.querySelector(".wt-actions");
+      actions.appendChild(
+        makeBtn("Open / Play", "md-btn-tonal md-btn-sm", () => startPreset(p.id, false))
+      );
+      actions.appendChild(
+        makeBtn("New Copy", "md-btn-outlined md-btn-sm", () => startPreset(p.id, true))
+      );
+      if (!p.is_builtin) {
+        actions.appendChild(
+          makeBtn("Delete", "md-btn-text md-btn-sm", () => deletePreset(p.id))
+        );
+      }
+      pList.appendChild(item);
+    }
+
+    const wList = document.getElementById("workspacesList");
+    if (!wList) return;
+    wList.innerHTML = "";
+    for (const w of v.available_workspaces || []) {
+      const item = document.createElement("div");
+      const isCur = w.id === v.workspace_id;
+      item.className = "wt-item" + (isCur ? " active" : "");
+      item.innerHTML = `
+        <div class="wt-top">
+          <span class="wt-name">${escapeHtml(w.id)}</span>
+          <span class="wt-meta">${escapeHtml(w.active_title)} (${w.tanks_placed}/${w.total_houses}t) · ${w.sessions_count} puzzle(s)</span>
+        </div>
+        <div class="wt-actions"></div>
+      `;
+      const actions = item.querySelector(".wt-actions");
+      if (isCur) {
+        const badge = document.createElement("span");
+        badge.className = "md-chip";
+        badge.textContent = "Current workspace";
+        actions.appendChild(badge);
+      } else {
+        actions.appendChild(
+          makeBtn("Switch to this", "md-btn-tonal md-btn-sm", () => switchWorkspace(w.id))
+        );
+      }
+      wList.appendChild(item);
+    }
+  }
+
+  async function startPreset(presetId, fresh) {
+    try {
+      applyView(
+        await api("/api/presets/start", {
+          method: "POST",
+          body: JSON.stringify({ preset_id: presetId, fresh }),
+        })
+      );
+      document.getElementById("modalPresets").classList.add("hidden");
+      showSnackbar(fresh ? "Started fresh copy in your workspace" : "Opened puzzle in your workspace");
+    } catch (err) {
+      showSnackbar(err.message);
+    }
+  }
+
+  async function deletePreset(presetId) {
+    try {
+      applyView(await api(`/api/presets/${encodeURIComponent(presetId)}`, { method: "DELETE" }), false);
+      showSnackbar("Shared preset deleted");
+    } catch (err) {
+      showSnackbar(err.message);
+    }
+  }
+
+  async function switchWorkspace(wsId) {
+    if (!setWorkspaceId(wsId)) {
+      showSnackbar("Invalid workspace ID");
+      return;
+    }
+    await loadInitial();
+    document.getElementById("modalPresets").classList.add("hidden");
+    showSnackbar(`Switched to workspace '${getWorkspaceId()}'`);
   }
 
   function renderToolbar(v) {
@@ -1009,7 +1130,10 @@
       try {
         const res = await api("/api/import", {
           method: "POST",
-          body: JSON.stringify({ json: raw }),
+          body: JSON.stringify({
+            json: raw,
+            share_as_preset: document.getElementById("chkImportSharePreset").checked,
+          }),
         });
         document.getElementById("modalImport").classList.add("hidden");
         applyView(res.view);
@@ -1061,6 +1185,7 @@
         col_clues: ed.colClues,
         row_clues: ed.rowClues,
         houses: Array.from(ed.houses).map(parseKey),
+        share_as_preset: document.getElementById("chkEditorSharePreset").checked,
       };
       try {
         const res = await api("/api/editor/create", {
@@ -1078,6 +1203,35 @@
         errBox.textContent = err.message;
         errBox.classList.remove("hidden");
       }
+    });
+
+    // Shared Presets & Workspaces Modal
+    const openPresetsModal = () => {
+      document.getElementById("modalPresets").classList.remove("hidden");
+    };
+    document.getElementById("btnOpenPresets").addEventListener("click", openPresetsModal);
+    document.getElementById("btnWorkspaceChip").addEventListener("click", openPresetsModal);
+
+    document.getElementById("btnPublishCurrent").addEventListener("click", async () => {
+      try {
+        applyView(await api("/api/presets/publish", { method: "POST" }), false);
+        showSnackbar("Published active puzzle to Shared Presets");
+      } catch (err) {
+        showSnackbar(err.message);
+      }
+    });
+
+    document.getElementById("btnSwitchWorkspace").addEventListener("click", () => {
+      const val = document.getElementById("inputWorkspaceId").value;
+      switchWorkspace(val);
+    });
+
+    document.getElementById("btnNewWorkspace").addEventListener("click", () => {
+      const rnd =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID().slice(0, 8)
+          : Math.random().toString(36).slice(2, 10);
+      switchWorkspace(`ws-${rnd}`);
     });
 
     // Keyboard Shortcuts
