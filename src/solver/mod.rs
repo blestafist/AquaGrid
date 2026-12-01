@@ -782,7 +782,7 @@ mod tests {
 
     #[test]
     fn solver_detects_unsolvable_puzzle() {
-        // Two houses forced into touching positions.
+        // Sums match house count, but row 2 has no house adjacent to column 1.
         let p = PuzzleDef::new(
             "impossible",
             "Impossible",
@@ -790,8 +790,9 @@ mod tests {
             3,
             vec![0, 2, 0],
             vec![1, 0, 1],
-            [Coord::new(0, 0), Coord::new(2, 2)],
+            [Coord::new(0, 0), Coord::new(1, 2)],
         );
+        p.validate().expect("structural sums match");
         let res = solve_puzzle(&p, 2);
         assert!(matches!(res, SolveResult::Unsolvable { .. }));
     }
