@@ -1,6 +1,7 @@
 use crate::history::{BoardAction, PuzzleSession};
 use crate::io::{
-    export_puzzle_json, llm_prompt_template, parse_puzzle_json, AppPersistedState, StateStore,
+    export_game_json, export_puzzle_json, is_saved_game_json, llm_prompt_template, parse_game_json,
+    parse_puzzle_json, AppPersistedState, StateStore,
 };
 use crate::model::{BoardState, Coord, PuzzleDef};
 use crate::rules::{analyze_conflicts, is_solved, ConflictReport};
@@ -293,6 +294,7 @@ struct ImportJsonReq {
 
 #[derive(Debug, Serialize)]
 struct ImportApiResp {
+    kind: String,
     warnings: Vec<String>,
     unique_solution: Option<bool>,
     view: SessionView,
@@ -323,6 +325,7 @@ struct EditorCreateReq {
 
 #[derive(Debug, Serialize)]
 struct ExportApiResp {
+    filename: String,
     json: String,
 }
 
@@ -351,6 +354,7 @@ pub fn build_router(state: SharedState) -> Router {
         .route("/api/solve", post(solve_current_board))
         .route("/api/import", post(import_puzzle))
         .route("/api/export", get(export_active_puzzle))
+        .route("/api/export/game", get(export_active_game))
         .route("/api/editor/create", post(create_from_editor))
         .with_state(state)
 }
@@ -677,6 +681,21 @@ async fn import_puzzle(
 ) -> Result<Json<ImportApiResp>, ApiError> {
     let mut guard = lock_state(&state)?;
     let id = guard.alloc_session_id();
+
+    if is_saved_game_json(&req.json) {
+        let session =
+            parse_game_json(&req.json, &id).map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
+        guard.persisted.sessions.push(session);
+        guard.persisted.active_session_id = id;
+        guard.save()?;
+        return Ok(Json(ImportApiResp {
+            kind: "game".to_string(),
+            warnings: Vec::new(),
+            unique_solution: None,
+            view: guard.build_view(),
+        }));
+    }
+
     let imported =
         parse_puzzle_json(&req.json, &id).map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
 
@@ -686,18 +705,53 @@ async fn import_puzzle(
     guard.save()?;
 
     Ok(Json(ImportApiResp {
+        kind: "blank".to_string(),
         warnings: imported.warnings,
         unique_solution: imported.unique_solution,
         view: guard.build_view(),
     }))
 }
 
+fn slugify_filename(title: &str) -> String {
+    let mut slug: String = title
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    while slug.contains("--") {
+        slug = slug.replace("--", "-");
+    }
+    let trimmed = slug.trim_matches('-');
+    if trimmed.is_empty() {
+        "puzzle".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
 async fn export_active_puzzle(
     State(state): State<SharedState>,
 ) -> Result<Json<ExportApiResp>, ApiError> {
     let guard = lock_state(&state)?;
-    let json = export_puzzle_json(&guard.active_session().puzzle);
-    Ok(Json(ExportApiResp { json }))
+    let puzzle = &guard.active_session().puzzle;
+    let json = export_puzzle_json(puzzle);
+    let filename = format!("{}-blank.json", slugify_filename(&puzzle.title));
+    Ok(Json(ExportApiResp { filename, json }))
+}
+
+async fn export_active_game(
+    State(state): State<SharedState>,
+) -> Result<Json<ExportApiResp>, ApiError> {
+    let guard = lock_state(&state)?;
+    let session = guard.active_session();
+    let json = export_game_json(session);
+    let filename = format!("{}-save.aquagrid.json", slugify_filename(&session.puzzle.title));
+    Ok(Json(ExportApiResp { filename, json }))
 }
 
 async fn create_from_editor(
@@ -745,6 +799,7 @@ async fn create_from_editor(
     guard.save()?;
 
     Ok(Json(ImportApiResp {
+        kind: "blank".to_string(),
         warnings,
         unique_solution,
         view: guard.build_view(),
