@@ -558,7 +558,9 @@ impl DeductiveState {
                 let mut committed_changed = false;
                 for (col, &is_allowed) in allowed.iter().enumerate() {
                     let idx = r * topo.width + col;
-                    if self.cells[idx] == Domain::Unknown && !is_allowed && self.set_excluded(idx)?
+                    if self.cells[idx] == Domain::Unknown
+                        && !is_allowed
+                        && self.set_excluded(idx)?
                     {
                         committed_changed = true;
                         self.tier2_steps += 1;
@@ -676,7 +678,9 @@ impl DeductiveState {
                 let mut committed_changed = false;
                 for (row, &is_allowed) in allowed.iter().enumerate() {
                     let idx = row * topo.width + c;
-                    if self.cells[idx] == Domain::Unknown && !is_allowed && self.set_excluded(idx)?
+                    if self.cells[idx] == Domain::Unknown
+                        && !is_allowed
+                        && self.set_excluded(idx)?
                     {
                         committed_changed = true;
                         self.tier2_steps += 1;

@@ -585,8 +585,13 @@ mod tests {
             })
             .expect("8x8 generation must succeed");
 
-            res.puzzle.validate().expect("generated puzzle must validate");
-            assert!(matches!(solve_puzzle(&res.puzzle, 2), SolveResult::Unique { .. }));
+            res.puzzle
+                .validate()
+                .expect("generated puzzle must validate");
+            assert!(matches!(
+                solve_puzzle(&res.puzzle, 2),
+                SolveResult::Unique { .. }
+            ));
             let stats = analyze_puzzle(&res.puzzle).expect("must analyze");
             assert!(
                 stats.solved,
@@ -608,7 +613,10 @@ mod tests {
         let b = generate_puzzle(&cfg).expect("second generation");
         assert_eq!(a.puzzle, b.puzzle);
         assert_eq!(a.puzzle.title, "Seeded 12x12");
-        assert!(matches!(solve_puzzle(&a.puzzle, 2), SolveResult::Unique { .. }));
+        assert!(matches!(
+            solve_puzzle(&a.puzzle, 2),
+            SolveResult::Unique { .. }
+        ));
         assert!(analyze_puzzle(&a.puzzle).unwrap().solved);
 
         let vh = generate_puzzle(&GenerateConfig {
@@ -619,7 +627,10 @@ mod tests {
             title: None,
         })
         .expect("14x14 very hard generation");
-        assert!(matches!(solve_puzzle(&vh.puzzle, 2), SolveResult::Unique { .. }));
+        assert!(matches!(
+            solve_puzzle(&vh.puzzle, 2),
+            SolveResult::Unique { .. }
+        ));
         assert!(analyze_puzzle(&vh.puzzle).unwrap().solved);
     }
 

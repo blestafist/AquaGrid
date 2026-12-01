@@ -1475,6 +1475,9 @@ mod tests {
         assert_eq!(generated["data"]["stats"]["solved"], true);
         assert_eq!(generated["data"]["view"]["puzzle"]["width"], 8);
         assert_eq!(generated["data"]["view"]["puzzle"]["height"], 8);
-        assert_eq!(generated["workspace"]["sessions"].as_array().unwrap().len(), 4);
+        assert_eq!(
+            generated["workspace"]["sessions"].as_array().unwrap().len(),
+            4
+        );
     }
 }
