@@ -1,8 +1,8 @@
-use crate::history::{Branch, Checkpoint, HistoryEntry, PuzzleSession};
+use crate::history::{Branch, Checkpoint, HistoryEntry, MergeBase, PuzzleSession};
 use crate::model::{BoardState, Coord, PlayerCell, PuzzleDef};
 use crate::solver::{solve_puzzle, SolveResult};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{BufReader, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -214,6 +214,10 @@ pub struct CompactBranch {
     pub parent_branch_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_step_index: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fork_board: Option<CompactBoard>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub merge_bases: BTreeMap<String, CompactBoard>,
     pub board: CompactBoard,
 }
 
@@ -373,6 +377,20 @@ pub fn export_game_json(session: &PuzzleSession) -> String {
             name: b.name.clone(),
             parent_branch_id: b.parent_branch_id.clone(),
             parent_step_index: b.parent_step_index,
+            fork_board: b
+                .fork_board
+                .as_ref()
+                .map(|board| encode_board(&session.puzzle, board)),
+            merge_bases: b.timeline[..=b.cursor]
+                .iter()
+                .flat_map(|entry| &entry.merges)
+                .map(|merge| {
+                    (
+                        merge.source_id.clone(),
+                        encode_board(&session.puzzle, &merge.board),
+                    )
+                })
+                .collect(),
             board: encode_board(&session.puzzle, b.current_board()),
         })
         .collect();
@@ -436,23 +454,42 @@ pub fn parse_game_json(raw: &str, id: impl Into<String>) -> Result<PuzzleSession
             name: "main".to_string(),
             parent_branch_id: None,
             parent_step_index: None,
+            fork_board: None,
             timeline: vec![HistoryEntry {
                 description: "Imported save".to_string(),
                 board,
+                merges: Vec::new(),
             }],
             cursor: 0,
         });
     } else {
         for cb in saved.branches {
             let board = decode_board(&puzzle, &cb.board)?;
+            let fork_board = cb
+                .fork_board
+                .as_ref()
+                .map(|board| decode_board(&puzzle, board))
+                .transpose()?;
+            let merges = cb
+                .merge_bases
+                .into_iter()
+                .map(|(source_id, board)| {
+                    Ok(MergeBase {
+                        source_id,
+                        board: decode_board(&puzzle, &board)?,
+                    })
+                })
+                .collect::<Result<Vec<_>, String>>()?;
             branches.push(Branch {
                 id: cb.id,
                 name: cb.name,
                 parent_branch_id: cb.parent_branch_id,
                 parent_step_index: cb.parent_step_index,
+                fork_board,
                 timeline: vec![HistoryEntry {
                     description: "Imported save".to_string(),
                     board,
+                    merges,
                 }],
                 cursor: 0,
             });

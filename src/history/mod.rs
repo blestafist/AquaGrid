@@ -3,12 +3,17 @@ use crate::rules::{auto_link_candidate, compute_lazy_exclusions};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
+mod merge;
+pub(crate) use merge::MergeBase;
+
 /// A single recorded board state in a branch timeline.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HistoryEntry {
     pub description: String,
     pub board: BoardState,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) merges: Vec<MergeBase>,
 }
 
 /// An independent solving worktree/branch with its own Undo/Redo timeline.
@@ -19,6 +24,8 @@ pub struct Branch {
     pub name: String,
     pub parent_branch_id: Option<String>,
     pub parent_step_index: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) fork_board: Option<BoardState>,
     pub timeline: Vec<HistoryEntry>,
     pub cursor: usize,
 }
@@ -102,9 +109,11 @@ impl PuzzleSession {
             name: "main".to_string(),
             parent_branch_id: None,
             parent_step_index: None,
+            fork_board: None,
             timeline: vec![HistoryEntry {
                 description: "Blank board".to_string(),
                 board: initial,
+                merges: Vec::new(),
             }],
             cursor: 0,
         };
@@ -176,6 +185,12 @@ impl PuzzleSession {
             }
             for entry in &branch.timeline {
                 entry.board.validate(&self.puzzle)?;
+                for merge in &entry.merges {
+                    merge.board.validate(&self.puzzle)?;
+                }
+            }
+            if let Some(board) = &branch.fork_board {
+                board.validate(&self.puzzle)?;
             }
         }
         if !branch_ids.contains(self.active_branch_id.as_str()) {
@@ -345,6 +360,7 @@ impl PuzzleSession {
         branch.timeline.push(HistoryEntry {
             description,
             board: next,
+            merges: Vec::new(),
         });
         branch.cursor = branch.timeline.len() - 1;
         true
@@ -438,9 +454,11 @@ impl PuzzleSession {
                 name,
                 parent_branch_id: Some(cp.branch_id),
                 parent_step_index: Some(cp.step_index),
+                fork_board: Some(cp.board.clone()),
                 timeline: vec![HistoryEntry {
                     description: format!("From checkpoint '{}'", cp.name),
                     board: cp.board,
+                    merges: Vec::new(),
                 }],
                 cursor: 0,
             };
@@ -507,9 +525,11 @@ impl PuzzleSession {
             name: label,
             parent_branch_id: Some(src.id),
             parent_step_index: Some(step_idx),
+            fork_board: Some(src.timeline[step_idx].board.clone()),
             timeline: vec![HistoryEntry {
                 description: format!("Branched from {} @ step {}", src.name, step_idx),
                 board: src.timeline[step_idx].board.clone(),
+                merges: Vec::new(),
             }],
             cursor: 0,
         };

@@ -10,6 +10,7 @@ A **Dockerized Rust WebApp** styled in **Material Design 3** for solving **Archi
 - **Lazy Mode (Auto-`X`)**: Automatically fills `X` around placed tanks, in `0` or already-satisfied rows/columns, and in cells with no free adjacent house (fully undoable).
 - **Built-in Solver & Verifier**: Constraint-propagation + backtracking solver for full board verification (flags wrong placements), next-move hints, and one-click solving.
 - **Undo/Redo & Git-Worktree Checkpoints**: Step-by-step history (`Ctrl+Z` / `Ctrl+Y`), clickable timeline, named checkpoints, and independent worktree branches to test hypotheses without losing progress.
+- **Merge into main**: In **Progress → History & branches**, merge non-conflicting edits from a worktree into `main` as one undoable move. The source branch remains intact.
 - **JSON Import & Export**: Use **Puzzle options → Import or export JSON** for the paper-puzzle editor prompt or to restore a file. **Download progress** exports the current puzzle's progress, links, branches, and checkpoints. The portable game format keeps the current board of each branch, not its full undo timeline.
 - **Public catalog & My puzzles**: Search the catalog, add a puzzle to play your own copy, or download its blank JSON. Publishing is optional and shares only the blank puzzle definition, never its marks or history.
 

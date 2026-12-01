@@ -796,6 +796,7 @@ body {
 
 .quiet-actions { display: flex; flex-wrap: wrap; gap: 2px; }
 .progress-content { display: grid; gap: 10px; padding-block-start: 10px; }
+#mergeFeedback:empty { position: absolute; }
 .progress-card summary {
   display: flex;
   align-items: center;

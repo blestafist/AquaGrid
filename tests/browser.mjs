@@ -50,6 +50,22 @@ try {
   await page.getByRole("button", { name: "Redo", exact: true }).click();
   await mark.waitFor();
 
+  await page.locator(".progress-details > summary").click();
+  await page.locator("#inputCheckpointName").fill("Try a second cell");
+  await page.locator("#btnForkBranch").click();
+  await page.locator("#metaBranch").getByText("Try a second cell", { exact: false }).waitFor();
+  const second = page.locator(".grid-cell:not(.house-cell)").nth(1);
+  await second.focus();
+  await page.keyboard.press("3");
+  await page.keyboard.press("Enter");
+  await second.and(page.locator(".note-cell")).waitFor();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Merge into main" }).click();
+  await page.getByText("Branch: main", { exact: true }).waitFor();
+  await second.and(page.locator(".note-cell")).waitFor();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await second.and(page.locator(".note-cell")).waitFor({ state: "detached" });
+
   const fresh = await browser.newPage();
   await fresh.goto(origin);
   await fresh.locator(".grid-cell").first().waitFor();

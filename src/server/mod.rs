@@ -433,6 +433,7 @@ fn operation_router() -> Router {
         .route("/api/modes", post(update_modes))
         .route("/api/branches/fork", post(fork_branch))
         .route("/api/branches/switch", post(switch_branch))
+        .route("/api/branches/merge", post(merge_branch))
         .route("/api/branches/{id}", delete(delete_branch))
         .route("/api/checkpoints", post(create_checkpoint))
         .route("/api/checkpoints/{id}/restore", post(restore_checkpoint))
@@ -473,6 +474,7 @@ fn lock_state(state: &RequestState) -> Result<MutexGuard<'_, AppRuntime>, ApiErr
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct LocalReq {
     path: String,
     method: String,
@@ -492,6 +494,7 @@ async fn local_api(
     ([(header::CACHE_CONTROL, "no-store")], response)
 }
 
+// Axum re-exports ServiceExt, which provides the Service bound without another dependency.
 async fn call_router<S>(mut router: S, req: Request) -> Response
 where
     S: ServiceExt<Request, Response = Response, Error = std::convert::Infallible>,
@@ -805,6 +808,23 @@ async fn switch_branch(
     Ok(Json(guard.build_view()?))
 }
 
+async fn merge_branch(
+    Extension(state): Extension<RequestState>,
+    Json(req): Json<SwitchBranchReq>,
+) -> Result<Json<SessionView>, ApiError> {
+    let mut guard = lock_state(&state)?;
+    let session = AppRuntime::active_session_mut(&mut guard.workspace);
+    if !session
+        .merge_into_main(&req.branch_id)
+        .map_err(|error| ApiError(StatusCode::CONFLICT, error))?
+    {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "No changes to merge.".to_string(),
+        ));
+    }
+    Ok(Json(guard.build_view()?))
+}
 async fn delete_branch(
     Extension(state): Extension<RequestState>,
     Path(id): Path<String>,
@@ -1106,7 +1126,7 @@ mod tests {
             "body": body,
             "workspace": workspace,
         });
-        let request = Request::builder()
+        let request = axum::http::Request::builder()
             .method(Method::POST)
             .uri("/api/local")
             .header(header::CONTENT_TYPE, "application/json")
@@ -1288,10 +1308,61 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-        let direct = Request::builder()
+        let direct = axum::http::Request::builder()
             .uri("/api/state")
             .body(Body::empty())
             .unwrap();
         assert_eq!(call_router(app, direct).await.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn publishing_a_preset_never_writes_its_progress() {
+        let dir = std::env::temp_dir().join(format!("aquagrid-publish-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let store = PresetStore::new(&dir);
+        let app = build_router(store.clone()).unwrap();
+        let created = success(
+            &app,
+            "/api/editor/create",
+            "POST",
+            json!({"title": "Shared", "width": 2, "height": 1,
+                "col_clues": [0, 1], "row_clues": [1], "houses": [{"row": 0, "col": 0}]}),
+            &Value::Null,
+        )
+        .await;
+        let marked = success(
+            &app,
+            "/api/action",
+            "POST",
+            json!({"type": "set_cell", "coord": {"row": 0, "col": 1}, "mark": "tank"}),
+            &created["workspace"],
+        )
+        .await;
+        let published = success(
+            &app,
+            "/api/presets/publish",
+            "POST",
+            Value::Null,
+            &marked["workspace"],
+        )
+        .await;
+        let preset_id = &published["data"]["shared_presets"][3]["id"];
+        assert_eq!(published["data"]["board"]["cells"][1], "tank");
+        drop(app);
+
+        let restarted = build_router(store).unwrap();
+        let started = success(
+            &restarted,
+            "/api/presets/start",
+            "POST",
+            json!({"preset_id": preset_id}),
+            &Value::Null,
+        )
+        .await;
+        assert_eq!(started["data"]["puzzle"]["title"], "Shared");
+        assert_eq!(started["data"]["board"]["cells"][1], "empty");
+        assert_eq!(started["data"]["can_undo"], false);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -498,6 +498,7 @@
   }
 
   function renderSidebar(v) {
+    document.getElementById("mergeFeedback").textContent = "";
     document.getElementById("toggleConflict").checked = v.conflict_mode;
     document.getElementById("toggleLazy").checked = v.lazy_mode;
 
@@ -545,11 +546,14 @@
       } else {
         const curBadge = document.createElement("span");
         curBadge.className = "md-chip";
-        curBadge.textContent = "Active worktree";
+        curBadge.textContent = t("Active branch");
         actions.appendChild(curBadge);
       }
 
       if (b.id !== "main" && v.branches.length > 1) {
+        if (v.branches.some((branch) => branch.id === "main")) {
+          actions.append(makeBtn("Merge into main", "md-btn-outlined md-btn-sm", () => mergeBranch(b)));
+        }
         const delBtn = makeBtn("Delete", "md-btn-text md-btn-sm", () => deleteBranch(b.id));
         actions.appendChild(delBtn);
       }
@@ -693,6 +697,21 @@
       showSnackbar("Worktree deleted");
     } catch (err) {
       showSnackbar(err.message);
+    }
+  }
+
+  async function mergeBranch(branch) {
+    if (!window.confirm(t("Merge {name} into main? The source branch will be kept.", { name: branch.name }))) return;
+    try {
+      applyView(await api("/api/branches/merge", {
+        method: "POST",
+        body: JSON.stringify({ branch_id: branch.id }),
+      }));
+      showSnackbar(t("Merged {name} into main.", { name: branch.name }));
+    } catch (err) {
+      const cell = /^Merge conflict at row (\d+), column (\d+)\./.exec(err.message);
+      const message = cell ? t("Both branches changed row {row}, column {col} differently. Nothing was merged.", { row: cell[1], col: cell[2] }) : t(err.message);
+      document.getElementById("mergeFeedback").textContent = message;
     }
   }
 
