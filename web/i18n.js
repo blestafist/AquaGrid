@@ -113,10 +113,10 @@
       "«Проверить» проверяет, можно ли решить поле из текущего состояния и подсвечивает ошибки, а «Подсказка» ставит и связывает один верный резервуар.",
       "„Prüfen“ kontrolliert, ob das aktuelle Spielfeld noch lösbar ist und markiert Fehler; „Hinweis“ setzt und verbindet einen gültigen Tank.",
     ],
-    "Turn on Show conflicts to flag rule violations as you play, and Auto-mark X to automatically place X marks around tanks and in completed rows or columns.": [
-      "Włącz „Pokaż konflikty”, aby widzieć naruszenia zasad na bieżąco, oraz „Automatyczne X”, by automatycznie wykluczać pola wokół zbiorników i w ukończonych liniach.",
-      "Включите «Показывать конфликты» для подсветки нарушений правил и «Авто-отметки X» для автоматического исключения клеток вокруг резервуаров и в заполненных рядах.",
-      "Aktiviere „Konflikte zeigen“, um Regelverstöße live zu sehen, und „Auto-X“, um unmögliche Felder um Tanks und in fertigen Linien automatisch zu markieren.",
+    "Turn on Show conflicts to flag rule violations as you play, and Lazy Mode to automatically place X marks around tanks and in completed rows or columns.": [
+      "Włącz „Pokaż konflikty”, aby widzieć naruszenia zasad na bieżąco, oraz „Lazy Mode”, by automatycznie wykluczać pola wokół zbiorników i w ukończonych liniach.",
+      "Включите «Показывать конфликты» для подсветки нарушений правил и «Lazy Mode» для автоматического исключения клеток вокруг резервуаров и в заполненных рядах.",
+      "Aktiviere „Konflikte zeigen“, um Regelverstöße live zu sehen, und „Lazy Mode“, um unmögliche Felder um Tanks und in fertigen Linien automatisch zu markieren.",
     ],
     "Think of main as your primary solution and a checkpoint as a bookmark at a moment you trust.": [
       "Traktuj gałąź „main” jako główną wersję planszy, a punkt zapisu jako zakładkę w miejscu, którego jesteś pewien.",
@@ -145,7 +145,7 @@
       "Einen Tank setzen und mit seinem Haus verbinden",
     ],
     "Show conflicts": ["Pokaż konflikty", "Показывать конфликты", "Konflikte zeigen"],
-    "Auto-mark X": ["Automatyczne X", "Авто-отметки X", "Auto-X"],
+    "Lazy Mode": ["Lazy Mode", "Lazy Mode", "Lazy Mode"],
     "Fill X marks now": ["Uzupełnij X teraz", "Расставить X сейчас", "X-Felder füllen"],
     "Show solution": ["Pokaż rozwiązanie", "Показать решение", "Lösung zeigen"],
     "Branches": ["Gałęzie", "Ветки", "Zweige"],
@@ -747,9 +747,9 @@
     [
       /^Lazy auto-X \((\d+) cells\)$/,
       (m) => [
-        `Auto-X (${m[1]} pól)`,
-        `Авто-X (${m[1]} кл.)`,
-        `Auto-X (${m[1]} Felder)`,
+        `Lazy Mode (${m[1]} pól)`,
+        `Lazy Mode (${m[1]} кл.)`,
+        `Lazy Mode (${m[1]} Felder)`,
       ],
     ],
     [
