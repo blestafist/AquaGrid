@@ -7,158 +7,199 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <svg width="0" height="0" class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></symbol>
+    <symbol id="i-library" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 3h8m-7 8h6m-6 4h6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/></symbol>
+    <symbol id="i-tank" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="4"/><path d="M8 10h8m-8 4h8"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><path d="M13 20H5V4h14v10m-6 6v-6h6l-6 6M8 8h8m-8 4h3"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="m10 13 4-4m-5 7-2 2a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2-1 2-2a3.5 3.5 0 0 1 5 5l-4 4a3.5 3.5 0 0 1-5 0" transform="translate(1 0)"/></symbol>
+    <symbol id="i-erase" viewBox="0 0 24 24"><path d="M7 19 3 15a2 2 0 0 1 0-3l8-8a2 2 0 0 1 3 0l6 6a2 2 0 0 1 0 3l-6 6H7Zm0-11 9 9m-3 2h8"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 5 4 10l5 5m-5-5h10a5 5 0 0 1 0 10h-2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  </svg>
   <div class="app-shell">
     <!-- MD3 Top App Bar -->
     <header class="top-app-bar">
-      <div class="brand-group">
-        <div class="brand-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
-            <path d="M12 3L3 10v10h6v-6h6v6h6V10l-9-7zm0 2.6L19 11v7h-2v-6H7v6H5v-7l7-5.4z"/>
-          </svg>
+      <div class="app-bar-inner">
+        <div class="brand-group">
+          <span class="brand-icon"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg></span>
+          <span class="app-title">AquaGrid</span>
         </div>
-        <div>
-          <h1 class="app-title">AquaGrid</h1>
-          <span class="app-subtitle">Architekt Logic Studio</span>
+        <div class="top-controls">
+          <button id="btnOpenPresets" class="md-btn md-btn-text"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg>Library</button>
+          <button id="btnOpenEditor" class="md-btn md-btn-filled"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New puzzle</button>
+          <select id="languageSelect" class="md-select language-select" aria-label="Language" title="Language">
+            <option value="en" lang="en" aria-label="English">EN</option>
+            <option value="pl" lang="pl" aria-label="Polski">PL</option>
+            <option value="ru" lang="ru" aria-label="Русский">RU</option>
+            <option value="de" lang="de" aria-label="Deutsch">DE</option>
+          </select>
+          <button id="btnThemeToggle" class="md-icon-btn" title="Dark theme" aria-label="Dark theme" aria-pressed="false">
+            <svg class="icon" aria-hidden="true"><use href="#i-theme"/></svg>
+          </button>
         </div>
-      </div>
-
-      <div class="top-controls">
-        <div class="select-wrap">
-          <select id="puzzleSelect" class="md-select" aria-label="Select puzzle"></select>
-        </div>
-        <button id="btnDeletePuzzle" class="md-btn md-btn-text" title="Delete current custom puzzle">Delete</button>
-        <button id="btnOpenPresets" class="md-btn md-btn-tonal">Shared Presets</button>
-        <button id="btnOpenEditor" class="md-btn md-btn-tonal">+ New / Editor</button>
-        <button id="btnSaveGameTop" class="md-btn md-btn-tonal" title="Download current game progress as JSON">Save .json</button>
-        <button id="btnOpenImport" class="md-btn md-btn-filled">Import / Load JSON</button>
-        <button id="btnWorkspaceChip" class="md-chip md-chip-btn" title="Switch or isolate browser workspace"></button>
-        <button id="btnThemeToggle" class="md-icon-btn" title="Toggle Light / Dark theme" aria-label="Toggle theme">
-          <span id="themeIcon">◐</span>
-        </button>
       </div>
     </header>
 
     <!-- Main Workspace -->
     <main class="workspace">
+      <section class="puzzle-heading" aria-labelledby="metaTitle">
+        <div class="puzzle-identity">
+          <div class="puzzle-meta"><span>Architekt</span><span id="metaSize"></span><span id="metaBranch"></span></div>
+          <h1 id="metaTitle">Loading puzzle…</h1>
+        </div>
+        <div class="puzzle-controls">
+          <label class="tank-progress">
+            <span>Tanks placed <strong id="metaProgress">—</strong></span>
+            <progress id="tankProgress" max="1" value="0"></progress>
+          </label>
+          <button id="btnPuzzleOptions" class="md-icon-btn" popovertarget="puzzleOptions" aria-label="Puzzle options" title="Puzzle options">
+            <svg class="icon" aria-hidden="true"><use href="#i-more"/></svg>
+          </button>
+          <div id="puzzleOptions" class="puzzle-options" popover>
+            <button id="btnOpenImport">Import or export JSON</button>
+            <button id="btnSaveGameTop">Download progress</button>
+            <button id="btnReset">Reset board</button>
+            <button id="btnDeletePuzzle" class="danger-text" disabled>Delete puzzle</button>
+          </div>
+        </div>
+      </section>
       <!-- Left / Center Board Area -->
-      <section class="board-pane">
+      <section class="board-pane" aria-label="Puzzle board">
         <!-- Toolbar -->
-        <div class="md-card toolbar-card">
-          <div class="segmented-group" role="group" aria-label="Drawing tools">
-            <button class="seg-btn active" data-tool="tank" title="Place Tank / Smart Link (1 or T)">
-              <span class="seg-dot tank-dot"></span> Tank (T)
+        <div class="board-toolbar">
+          <div class="tool-group" role="group" aria-label="Board tools">
+            <button class="seg-btn active" data-tool="tank" aria-pressed="true" aria-keyshortcuts="T 1" title="Place or remove a tank (T or 1)">
+              <svg class="icon" aria-hidden="true"><use href="#i-tank"/></svg><span>Tank</span><kbd aria-hidden="true">T</kbd>
             </button>
-            <button class="seg-btn" data-tool="excluded" title="Drag-paint X marks (2 or X)">
-              ✕ Mark X (X)
+            <button class="seg-btn" data-tool="excluded" aria-pressed="false" aria-keyshortcuts="X 2" title="Mark cells as excluded (X or 2)">
+              <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg><span>Mark X</span><kbd aria-hidden="true">X</kbd>
             </button>
-            <button class="seg-btn" data-tool="note" title="Drag-paint candidate notes (3 or N)">
-              ✓ Note (N)
+            <button class="seg-btn" data-tool="note" aria-pressed="false" aria-keyshortcuts="N 3" title="Mark a possible tank location (N or 3)">
+              <svg class="icon" aria-hidden="true"><use href="#i-note"/></svg><span>Note</span><kbd aria-hidden="true">N</kbd>
             </button>
-            <button class="seg-btn" data-tool="link" title="Drag from House to Tank to link (4 or L)">
-              ⛓ Link (L)
+            <button class="seg-btn" data-tool="link" aria-pressed="false" aria-keyshortcuts="L 4" title="Connect a house and tank (L or 4)">
+              <svg class="icon" aria-hidden="true"><use href="#i-link"/></svg><span>Link</span><kbd aria-hidden="true">L</kbd>
             </button>
-            <button class="seg-btn" data-tool="empty" title="Erase cells (5 or E)">
-              ⌫ Erase (E)
+            <button class="seg-btn" data-tool="empty" aria-pressed="false" aria-keyshortcuts="E 5" title="Erase marks (E or 5)">
+              <svg class="icon" aria-hidden="true"><use href="#i-erase"/></svg><span>Erase</span><kbd aria-hidden="true">E</kbd>
             </button>
           </div>
 
-          <div class="history-actions">
-            <button id="btnUndo" class="md-btn md-btn-tonal" title="Undo (Ctrl+Z)">↶ Undo</button>
-            <button id="btnRedo" class="md-btn md-btn-tonal" title="Redo (Ctrl+Y)">↷ Redo</button>
-            <button id="btnReset" class="md-btn md-btn-text" title="Reset current branch board">Reset</button>
+          <div class="history-actions" role="group" aria-label="Undo and redo">
+            <button id="btnUndo" class="md-icon-btn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><svg class="icon" aria-hidden="true"><use href="#i-undo"/></svg></button>
+            <button id="btnRedo" class="md-icon-btn" title="Redo (Ctrl+Y)" aria-label="Redo" disabled><svg class="icon mirrored" aria-hidden="true"><use href="#i-undo"/></svg></button>
           </div>
         </div>
 
         <!-- Status / Win / Verification Banner -->
-        <div id="statusBanner" class="status-banner hidden"></div>
+        <div id="statusBanner" class="status-banner" role="status"></div>
 
         <!-- Puzzle Grid Card -->
-        <div class="md-card grid-card">
-          <div class="grid-meta-bar">
-            <div class="meta-pills">
-              <span id="metaTitle" class="md-chip"></span>
-              <span id="metaProgress" class="md-chip"></span>
-              <span id="metaBranch" class="md-chip md-chip-primary"></span>
-            </div>
-            <div class="hint-caption">
-              Left-click/drag uses active tool · Right-click/drag toggles X · Drag House→Tank to link
-            </div>
-          </div>
-
-          <div class="board-scroll">
+        <div class="grid-card">
+          <div class="board-scroll puzzle-scroll">
             <div id="boardContainer" class="board-container">
-              <div id="boardGrid" class="board-grid"></div>
+              <div id="boardGrid" class="board-grid" role="group" aria-label="Puzzle cells and clues" aria-describedby="boardHint"></div>
               <svg id="linkOverlay" class="link-overlay" aria-hidden="true"></svg>
             </div>
           </div>
         </div>
+        <div class="board-footer">
+          <p id="boardHint" class="muted-text">Select a cell to place or remove a tank.</p>
+          <button id="btnBoardHelp" class="md-btn md-btn-text" aria-haspopup="dialog">How to play?</button>
+        </div>
       </section>
 
       <!-- Right Sidebar: Modes, Solver, Worktrees & Checkpoints -->
-      <aside class="sidebar">
+      <aside class="sidebar" aria-label="Solving and progress">
         <!-- Modes & Solver Card -->
-        <section class="md-card sidebar-card">
-          <h2 class="card-title">Assistant &amp; Solver</h2>
+        <section class="sidebar-card assist-card">
+          <h2 class="card-title">Solve</h2>
+          <div class="action-grid">
+            <button id="btnVerify" class="md-btn md-btn-tonal"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Check board</button>
+            <button id="btnHint" class="md-btn md-btn-outlined" title="Place and link one tank">Place a hint</button>
+          </div>
 
           <label class="switch-row" for="toggleConflict">
             <div>
-              <div class="switch-label">Conflict Highlighting</div>
-              <div class="switch-desc">Highlight touching tanks, clue errors &amp; blocked houses</div>
+              <div id="conflictLabel" class="switch-label">Show conflicts</div>
+              <div id="conflictDesc" class="switch-desc">Flag rule violations as you play.</div>
             </div>
-            <input id="toggleConflict" type="checkbox" class="md-switch" />
+            <input id="toggleConflict" type="checkbox" role="switch" class="md-switch" aria-labelledby="conflictLabel" aria-describedby="conflictDesc" />
           </label>
 
           <label class="switch-row" for="toggleLazy">
             <div>
-              <div class="switch-label">Lazy Mode (Auto-X)</div>
-              <div class="switch-desc">Auto-mark X around tanks, on 0s, full rows &amp; impossible cells</div>
+              <div id="autoLabel" class="switch-label">Mark impossible cells</div>
+              <div id="autoDesc" class="switch-desc">Add X marks automatically.</div>
             </div>
-            <input id="toggleLazy" type="checkbox" class="md-switch" />
+            <input id="toggleLazy" type="checkbox" role="switch" class="md-switch" aria-labelledby="autoLabel" aria-describedby="autoDesc" />
           </label>
 
-          <div id="conflictBox" class="conflict-box hidden"></div>
+          <div id="conflictBox" class="conflict-box hidden" role="status"></div>
 
-          <div class="action-grid">
-            <button id="btnAutoX" class="md-btn md-btn-tonal">Fill Auto-X</button>
-            <button id="btnVerify" class="md-btn md-btn-tonal">Verify Board</button>
-            <button id="btnHint" class="md-btn md-btn-tonal">Hint (+1 Tank)</button>
-            <button id="btnSolve" class="md-btn md-btn-outlined">Auto-Solve</button>
+          <div class="quiet-actions">
+            <button id="btnAutoX" class="md-btn md-btn-text">Fill X marks now</button>
+            <button id="btnSolve" class="md-btn md-btn-text">Show solution</button>
           </div>
         </section>
 
         <!-- Git-Worktree Branches & Checkpoints Card -->
-        <section class="md-card sidebar-card">
+        <section class="sidebar-card progress-card">
           <div class="card-header-row">
-            <h2 class="card-title">Worktrees &amp; Checkpoints</h2>
-            <span id="stepBadge" class="md-chip">Step 0</span>
+            <h2 class="card-title">Progress</h2>
+            <span id="stepBadge" class="muted-text">Step 0</span>
           </div>
 
-          <div class="inline-form">
-            <input id="inputCheckpointName" type="text" class="md-input" placeholder="Checkpoint / branch name…" />
-          </div>
-          <div class="inline-btn-row">
-            <button id="btnSaveCheckpoint" class="md-btn md-btn-filled">Save Checkpoint</button>
-            <button id="btnForkBranch" class="md-btn md-btn-tonal">Fork Worktree</button>
-          </div>
-
-          <div class="subsection-title">Worktree Branches</div>
-          <div id="branchesList" class="item-list"></div>
-
-          <div class="subsection-title">Saved Checkpoints</div>
-          <div id="checkpointsList" class="item-list"></div>
-
-          <details class="timeline-details">
-            <summary class="subsection-title clickable">Move History (Active Branch)</summary>
-            <div id="timelineList" class="timeline-list"></div>
+          <p class="muted-text">Save a position or try a different path in a separate branch.</p>
+          <details class="progress-details">
+            <summary>History &amp; branches <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+            <div class="progress-content">
+              <label class="field-label">Checkpoint or branch name (optional)
+                <input id="inputCheckpointName" type="text" class="md-input" maxlength="120" />
+              </label>
+              <div class="action-grid">
+                <button id="btnSaveCheckpoint" class="md-btn md-btn-tonal">Save checkpoint</button>
+                <button id="btnForkBranch" class="md-btn md-btn-outlined">New branch</button>
+              </div>
+              <h3 class="subsection-title">Branches</h3>
+              <div id="branchesList" class="item-list"></div>
+              <h3 class="subsection-title">Checkpoints</h3>
+              <div id="checkpointsList" class="item-list"></div>
+              <details>
+                <summary>Move history <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+                <div id="timelineList" class="timeline-list"></div>
+              </details>
+            </div>
           </details>
         </section>
       </aside>
     </main>
   </div>
 
+  <dialog id="modalHelp" class="md-dialog" aria-labelledby="helpTitle">
+    <div class="dialog-header">
+      <h2 id="helpTitle" class="dialog-title">How to play Architekt</h2>
+      <button class="md-icon-btn" data-close="modalHelp" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body help-copy">
+      <h3>Rules</h3>
+      <p>Give every house exactly one tank in a cell directly above, below, left, or right of it. Link each tank to its house. Tanks cannot touch, even diagonally.</p>
+      <p>The clues tell you how many tanks belong in each row or column. Select a clue to cross it off.</p>
+      <h3>Controls</h3>
+      <p>Select a tool, then click or tap a cell. On a mouse, right-click to mark X or drag to mark several cells.</p>
+      <p>With the Link tool, select a house and then an adjacent cell, or drag from the house. An empty cell gets a tank automatically.</p>
+      <p>Use arrow keys to move around the board and Enter or Space to use a tool. Press 1–5 to choose a tool, Ctrl+Z to undo, and Ctrl+Y to redo (use ⌘ on Mac).</p>
+    </div>
+  </dialog>
+
   <!-- Modal: JSON Import & LLM Prompt -->
-  <div id="modalImport" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="importTitle">
-    <div class="md-dialog">
+  <dialog id="modalImport" class="md-dialog" aria-labelledby="importTitle">
       <div class="dialog-header">
         <h2 id="importTitle" class="dialog-title">Import / Save JSON &amp; LLM Prompt</h2>
         <button class="md-icon-btn" data-close="modalImport" aria-label="Close">✕</button>
@@ -185,14 +226,14 @@
         <div class="file-row">
           <label class="md-btn md-btn-outlined file-label">
             Upload .json file
-            <input id="fileImportJson" type="file" accept=".json,application/json,.txt" hidden />
+            <input id="fileImportJson" type="file" accept=".json,application/json,.txt" />
           </label>
           <span class="muted-text">Paste either a Blank Puzzle JSON or a Saved Game JSON below:</span>
         </div>
 
-        <textarea id="textareaImportJson" class="md-textarea" rows="11" placeholder='{"version": 1, "title": "...", "width": 6, "height": 6, "col_clues": [...], "row_clues": [...], "rows": [".H....", ...]}'></textarea>
+        <textarea id="textareaImportJson" class="md-textarea" rows="11" aria-label="Puzzle or saved game JSON" placeholder='{"version": 1, "title": "...", "width": 6, "height": 6, "col_clues": [...], "row_clues": [...], "rows": [".H....", ...]}'></textarea>
         <label class="checkbox-row">
-          <input id="chkImportSharePreset" type="checkbox" checked />
+          <input id="chkImportSharePreset" type="checkbox" />
           <span>Also publish to Shared Presets (so other people can start their own copy)</span>
         </label>
         <div id="importErrorBox" class="error-banner hidden"></div>
@@ -201,12 +242,10 @@
         <button class="md-btn md-btn-text" data-close="modalImport">Cancel</button>
         <button id="btnSubmitImport" class="md-btn md-btn-filled">Import &amp; Validate</button>
       </div>
-    </div>
-  </div>
+  </dialog>
 
   <!-- Modal: In-App Puzzle Editor -->
-  <div id="modalEditor" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editorTitle">
-    <div class="md-dialog md-dialog-wide">
+  <dialog id="modalEditor" class="md-dialog md-dialog-wide" aria-labelledby="editorTitle">
       <div class="dialog-header">
         <h2 id="editorTitle" class="dialog-title">Create Puzzle (Editor)</h2>
         <button class="md-icon-btn" data-close="modalEditor" aria-label="Close">✕</button>
@@ -233,7 +272,7 @@
           <div id="editorGrid" class="editor-grid"></div>
         </div>
         <label class="checkbox-row">
-          <input id="chkEditorSharePreset" type="checkbox" checked />
+          <input id="chkEditorSharePreset" type="checkbox" />
           <span>Also publish to Shared Presets</span>
         </label>
         <div id="editorErrorBox" class="error-banner hidden"></div>
@@ -242,45 +281,54 @@
         <button class="md-btn md-btn-text" data-close="modalEditor">Cancel</button>
         <button id="btnSubmitEditor" class="md-btn md-btn-filled">Create Puzzle</button>
       </div>
-    </div>
-  </div>
+  </dialog>
 
   <!-- Modal: Shared Presets & Private Workspace -->
-  <div id="modalPresets" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="presetsTitle">
-    <div class="md-dialog">
+  <dialog id="modalPresets" class="md-dialog" aria-labelledby="presetsTitle">
       <div class="dialog-header">
-        <h2 id="presetsTitle" class="dialog-title">Shared Presets &amp; Workspace</h2>
+        <h2 id="presetsTitle" class="dialog-title">Puzzle library</h2>
         <button class="md-icon-btn" data-close="modalPresets" aria-label="Close">✕</button>
       </div>
       <div class="dialog-body">
-        <div class="prompt-banner">
-          <div>
-            <strong>Shared Puzzle Library</strong>
-            <p class="muted-text">Starting a preset creates/opens your own independent copy without affecting anyone else.</p>
+        <div class="library-nav" role="group" aria-label="Library sections">
+          <button id="btnLocalLibrary" class="md-btn md-btn-tonal" aria-pressed="true" aria-controls="localLibrary">My puzzles</button>
+          <button id="btnPublicLibrary" class="md-btn md-btn-tonal" aria-pressed="false" aria-controls="publicLibrary">Public catalog</button>
+        </div>
+        <section id="publicLibrary" class="library-section hidden" aria-labelledby="btnPublicLibrary">
+          <div class="prompt-banner">
+            <p class="muted-text">Add a puzzle to play your own copy. Only blank puzzles are shared.</p>
+            <button id="btnPublishCurrent" class="md-btn md-btn-outlined">Share Current Puzzle</button>
           </div>
-          <button id="btnPublishCurrent" class="md-btn md-btn-filled">Share Current Puzzle</button>
-        </div>
-
-        <div id="sharedPresetsList" class="item-list"></div>
-
-        <div class="subsection-title">Browser Workspace (No Accounts)</div>
-        <p class="muted-text">Each browser automatically gets its own isolated workspace. You can also switch to an existing workspace (like <code>default</code> after redeploy) or create a fresh private one.</p>
-        <div class="inline-form">
-          <input id="inputWorkspaceId" type="text" class="md-input" placeholder="Workspace name (e.g. default, alex)…" />
-          <button id="btnSwitchWorkspace" class="md-btn md-btn-tonal">Switch</button>
-          <button id="btnNewWorkspace" class="md-btn md-btn-outlined">New Private</button>
-        </div>
-        <div id="workspacesList" class="item-list"></div>
+          <label class="field-label">Find a puzzle
+            <input id="presetSearch" class="md-input" type="search" />
+          </label>
+          <div id="sharedPresetsList" class="catalog-list"></div>
+        </section>
+        <section id="localLibrary" class="library-section" aria-labelledby="btnLocalLibrary">
+          <p class="muted-text">Progress is saved in this browser. Download a JSON backup to keep it or move it to another device.</p>
+          <div id="localPuzzlesList" class="catalog-list"></div>
+          <details class="library-workspaces">
+            <summary>Workspaces</summary>
+            <p id="workspaceName" class="muted-text"></p>
+            <div class="inline-form">
+              <input id="inputWorkspaceId" type="text" class="md-input" aria-label="Workspace name" placeholder="Workspace name (e.g. default, alex)…" />
+              <button id="btnSwitchWorkspace" class="md-btn md-btn-tonal">Switch</button>
+              <button id="btnNewWorkspace" class="md-btn md-btn-outlined">New Private</button>
+            </div>
+            <div id="workspacesList" class="item-list"></div>
+          </details>
+        </section>
       </div>
       <div class="dialog-footer">
         <button class="md-btn md-btn-text" data-close="modalPresets">Close</button>
       </div>
-    </div>
-  </div>
+  </dialog>
 
   <!-- MD3 Snackbar -->
   <div id="snackbar" class="snackbar hidden" role="status" aria-live="polite"></div>
 
+  <script src="/i18n.js"></script>
+  <script src="/storage.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

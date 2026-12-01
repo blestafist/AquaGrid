@@ -50,7 +50,7 @@
     "Select to cross off": ["Wybierz, aby przekreślić", "Нажмите, чтобы зачеркнуть", "Zum Durchstreichen auswählen"],
 
     // How to play
-    "How to play": ["Jak grać", "Как играть", "Spielanleitung"],
+    "How to play?": ["Jak grać?", "Как играть?", "Wie geht das?"],
     "How to play Architekt": ["Jak grać w Architekta", "Как играть в «Архитект»", "So spielst du Architekt"],
     "Rules": ["Zasady", "Правила", "Regeln"],
     "Controls": ["Sterowanie", "Управление", "Steuerung"],
@@ -138,6 +138,15 @@
 
     // Library and workspaces
     "Puzzle library": ["Biblioteka łamigłówek", "Библиотека головоломок", "Rätselbibliothek"],
+    "Library sections": ["Sekcje biblioteki", "Разделы библиотеки", "Bibliotheksbereiche"],
+    "My puzzles": ["Moje łamigłówki", "Мои головоломки", "Meine Rätsel"],
+    "Public catalog": ["Katalog publiczny", "Публичный каталог", "Öffentlicher Katalog"],
+    "Find a puzzle": ["Znajdź łamigłówkę", "Найти головоломку", "Rätsel suchen"],
+    "Add a puzzle to play your own copy. Only blank puzzles are shared.": ["Dodaj łamigłówkę, by grać na własnej kopii. Udostępniane są tylko puste plansze.", "Добавьте головоломку, чтобы играть на своей копии. В каталоге только чистые поля.", "Füge ein Rätsel hinzu und spiele deine eigene Kopie. Geteilt werden nur leere Rätsel."],
+    "Add & play": ["Dodaj i graj", "Добавить и играть", "Hinzufügen und spielen"],
+    "No puzzles match your search.": ["Nie znaleziono pasujących łamigłówek.", "По запросу ничего не найдено.", "Keine passenden Rätsel gefunden."],
+    "Workspace name": ["Nazwa obszaru roboczego", "Имя рабочего пространства", "Name des Arbeitsbereichs"],
+    "Puzzle or saved game JSON": ["JSON planszy lub zapisu gry", "JSON головоломки или сохранения", "Rätsel oder Spielstand als JSON"],
     "Your puzzles": ["Twoje łamigłówki", "Ваши головоломки", "Deine Rätsel"],
     "Shared presets": ["Udostępnione plansze", "Общие шаблоны", "Öffentliche Vorlagen"],
     "Starting a preset creates/opens your own independent copy without affecting anyone else.": ["Gdy otwierasz udostępnioną planszę, grasz na własnej kopii. Twoje ruchy nie wpływają na grę innych osób.", "При запуске шаблона открывается ваша личная копия. Ваши ходы не влияют на игру других пользователей.", "Wenn du eine Vorlage öffnest, spielst du deine eigene Kopie. Deine Züge wirken sich nicht auf andere aus."],
@@ -170,6 +179,11 @@
     "Invalid workspace ID": ["Nieprawidłowy identyfikator obszaru roboczego", "Недопустимый идентификатор рабочего пространства", "Ungültige Kennung für den Arbeitsbereich"],
     "Switched to workspace {name}": ["Przełączono na obszar roboczy „{name}”", "Вы перешли в рабочее пространство «{name}»", "Zum Arbeitsbereich „{name}“ gewechselt"],
     "Open a workspace before continuing.": ["Otwórz obszar roboczy, aby kontynuować.", "Откройте рабочее пространство, чтобы продолжить.", "Öffne zuerst einen Arbeitsbereich."],
+    "Browser storage is unavailable. Progress was not saved.": ["Pamięć przeglądarki jest niedostępna. Postęp nie został zapisany.", "Хранилище браузера недоступно. Прогресс не сохранён.", "Browserspeicher nicht verfügbar. Der Fortschritt wurde nicht gespeichert."],
+    "Close other AquaGrid tabs and reload to unlock browser storage.": ["Zamknij inne karty AquaGrid i odśwież stronę.", "Закройте другие вкладки AquaGrid и обновите страницу.", "Schließe andere AquaGrid-Tabs und lade die Seite neu."],
+    "Could not read progress from browser storage.": ["Nie udało się odczytać postępu z pamięci przeglądarki.", "Не удалось прочитать прогресс из хранилища браузера.", "Der Fortschritt konnte nicht aus dem Browserspeicher gelesen werden."],
+    "Progress changed in another tab. Reload before continuing.": ["Postęp zmienił się w innej karcie. Odśwież stronę przed kontynuowaniem.", "Прогресс изменился в другой вкладке. Обновите страницу.", "Der Fortschritt wurde in einem anderen Tab geändert. Lade die Seite neu."],
+    "Could not save progress in this browser. Check available storage and try again.": ["Nie udało się zapisać postępu. Sprawdź wolne miejsce i spróbuj ponownie.", "Не удалось сохранить прогресс. Проверьте свободное место и попробуйте снова.", "Der Fortschritt konnte nicht gespeichert werden. Prüfe den freien Speicherplatz und versuche es erneut."],
     "Request failed ({status})": ["Żądanie nie powiodło się ({status})", "Не удалось выполнить запрос ({status})", "Anfrage fehlgeschlagen ({status})"],
     "Houses: {count}": ["Domki: {count}", "Домики: {count}", "Häuser: {count}"],
     "Tanks: {count}": ["Zbiorniki: {count}", "Резервуары: {count}", "Tanks: {count}"],
