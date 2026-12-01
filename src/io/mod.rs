@@ -896,4 +896,51 @@ mod tests {
         assert_eq!(ws_a.sessions.len(), 4);
         assert_eq!(ws_b.sessions.len(), 4);
     }
+
+    #[test]
+    fn legacy_state_migrates_to_default_workspace_and_shared_presets() {
+        use crate::history::BoardAction;
+
+        let p = PuzzleDef::new(
+            "puzzle-1",
+            "Legacy Custom",
+            4,
+            4,
+            vec![1, 0, 1, 1],
+            vec![1, 1, 0, 1],
+            [Coord::new(0, 1), Coord::new(1, 3), Coord::new(3, 1)],
+        );
+        let mut session = PuzzleSession::new("puzzle-1", p.clone());
+        session.apply_action(BoardAction::SetCell {
+            coord: Coord::new(0, 0),
+            mark: PlayerCell::Tank,
+        });
+
+        let legacy_json = serde_json::json!({
+            "active_session_id": "puzzle-1",
+            "sessions": [session],
+            "next_puzzle_seq": 2
+        })
+        .to_string();
+
+        let mut parsed: AppPersistedState =
+            serde_json::from_str(&legacy_json).expect("legacy JSON must parse");
+        parsed.normalize();
+
+        let default_ws = parsed
+            .workspaces
+            .get("default")
+            .expect("default workspace must exist");
+        assert_eq!(default_ws.active_session_id, "puzzle-1");
+        assert_eq!(
+            default_ws.sessions[0]
+                .current_board()
+                .get(&p, Coord::new(0, 0)),
+            PlayerCell::Tank
+        );
+        assert!(parsed
+            .shared_presets
+            .iter()
+            .any(|pr| pr.title == "Legacy Custom"));
+    }
 }

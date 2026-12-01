@@ -83,6 +83,24 @@ impl AppRuntime {
             })
             .collect();
 
+        self.workspace_mut(workspace_id);
+        let available_workspaces: Vec<WorkspaceSummary> = self
+            .persisted
+            .workspaces
+            .iter()
+            .map(|(id, w)| {
+                let act = Self::active_session(w);
+                let board = act.current_board();
+                WorkspaceSummary {
+                    id: id.clone(),
+                    active_title: act.puzzle.title.clone(),
+                    tanks_placed: board.all_tanks(&act.puzzle).len(),
+                    total_houses: act.puzzle.houses.len(),
+                    sessions_count: w.sessions.len(),
+                }
+            })
+            .collect();
+
         let ws = self.workspace_mut(workspace_id);
 
         let sessions = ws
@@ -154,6 +172,7 @@ impl AppRuntime {
 
         SessionView {
             workspace_id: workspace_id.to_string(),
+            available_workspaces,
             shared_presets,
             sessions,
             active_session_id: active.id.clone(),
@@ -193,6 +212,15 @@ impl IntoResponse for ApiError {
         let body = serde_json::json!({ "error": self.1 });
         (self.0, Json(body)).into_response()
     }
+}
+
+#[derive(Debug, Serialize)]
+pub struct WorkspaceSummary {
+    pub id: String,
+    pub active_title: String,
+    pub tanks_placed: usize,
+    pub total_houses: usize,
+    pub sessions_count: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -258,6 +286,7 @@ pub struct CheckpointSummary {
 #[derive(Debug, Serialize)]
 pub struct SessionView {
     pub workspace_id: String,
+    pub available_workspaces: Vec<WorkspaceSummary>,
     pub shared_presets: Vec<PresetSummary>,
     pub sessions: Vec<SessionSummary>,
     pub active_session_id: String,
