@@ -24,6 +24,12 @@
       rowClues: [1, 0, 2, 1, 2, 1],
       houses: new Set(["0,1", "3,2", "3,4", "4,0", "4,4", "5,2", "5,5"]),
     },
+    generator: {
+      difficulty: "medium",
+      width: 10,
+      height: 10,
+      busy: false,
+    },
   };
 
   const HOUSE_SVG = `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
@@ -1759,6 +1765,115 @@
       } catch (err) {
         errBox.textContent = t(err.message);
         errBox.classList.remove("hidden");
+      }
+    });
+
+    // Random Puzzle Generator Modal
+    const difficultyLabels = {
+      easy: "Easy",
+      medium: "Medium",
+      hard: "Hard",
+      very_hard: "Very hard",
+    };
+
+    function syncGeneratorControls() {
+      const gen = state.generator;
+      document.querySelectorAll("#genDifficultyGroup .gen-diff-card").forEach((btn) => {
+        btn.setAttribute("aria-checked", String(btn.dataset.difficulty === gen.difficulty));
+      });
+      document.getElementById("genWidth").value = String(gen.width);
+      document.getElementById("genHeight").value = String(gen.height);
+      syncGeneratorChips(gen.width, gen.height);
+    }
+
+    function syncGeneratorChips(w, h) {
+      document.querySelectorAll("#genSizeChips .gen-size-chip").forEach((chip) => {
+        const match = Number(chip.dataset.w) === w && Number(chip.dataset.h) === h;
+        chip.setAttribute("aria-pressed", String(match));
+      });
+    }
+
+    document.getElementById("btnOpenGenerator").addEventListener("click", () => {
+      document.getElementById("genErrorBox").classList.add("hidden");
+      document.getElementById("btnSubmitGenerate").textContent = t("Generate puzzle");
+      syncGeneratorControls();
+      document.getElementById("modalGenerator").showModal();
+    });
+
+    document.getElementById("genDifficultyGroup").addEventListener("click", (e) => {
+      const btn = e.target.closest(".gen-diff-card");
+      if (!btn) return;
+      state.generator.difficulty = btn.dataset.difficulty;
+      syncGeneratorControls();
+    });
+
+    document.getElementById("genSizeChips").addEventListener("click", (e) => {
+      const chip = e.target.closest(".gen-size-chip");
+      if (!chip) return;
+      state.generator.width = Number(chip.dataset.w);
+      state.generator.height = Number(chip.dataset.h);
+      syncGeneratorControls();
+    });
+
+    for (const id of ["genWidth", "genHeight"]) {
+      document.getElementById(id).addEventListener("input", () => {
+        const w = Number(document.getElementById("genWidth").value);
+        const h = Number(document.getElementById("genHeight").value);
+        if (Number.isInteger(w) && w >= 4 && w <= 30) state.generator.width = w;
+        if (Number.isInteger(h) && h >= 4 && h <= 30) state.generator.height = h;
+        syncGeneratorChips(w, h);
+      });
+    }
+
+    document.getElementById("btnSubmitGenerate").addEventListener("click", async () => {
+      if (state.generator.busy) return;
+      const errBox = document.getElementById("genErrorBox");
+      errBox.classList.add("hidden");
+
+      const w = Number(document.getElementById("genWidth").value);
+      const h = Number(document.getElementById("genHeight").value);
+      if (!Number.isInteger(w) || !Number.isInteger(h) || w < 4 || w > 30 || h < 4 || h > 30) {
+        errBox.textContent = t("Width and height must be integers between 4 and 30.");
+        errBox.classList.remove("hidden");
+        return;
+      }
+
+      const submitBtn = document.getElementById("btnSubmitGenerate");
+      state.generator.busy = true;
+      submitBtn.disabled = true;
+      submitBtn.textContent = t("Generating…");
+
+      try {
+        const title = document.getElementById("genTitle").value.trim();
+        const res = await api("/api/generate", {
+          method: "POST",
+          body: JSON.stringify({
+            width: w,
+            height: h,
+            difficulty: state.generator.difficulty,
+            title: title || null,
+            share_as_preset: document.getElementById("chkGenSharePreset").checked,
+          }),
+        });
+        document.getElementById("modalGenerator").close();
+        document.getElementById("genTitle").value = "";
+        applyView(res.view);
+        const diffText = t(difficultyLabels[res.actual_difficulty] || "Medium");
+        showSnackbar(
+          t("Generated {width}×{height} puzzle ({difficulty}, {houses} houses)", {
+            width: w,
+            height: h,
+            difficulty: diffText,
+            houses: res.houses_count,
+          })
+        );
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove("hidden");
+      } finally {
+        state.generator.busy = false;
+        submitBtn.disabled = false;
+        submitBtn.textContent = t("Generate puzzle");
       }
     });
 

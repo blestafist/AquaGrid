@@ -94,6 +94,17 @@ try {
   await page.locator("#archivedBranches summary", { hasText: "Archived (1)" }).waitFor();
   await page.locator(".git-commit-row.is-archived", { hasText: "Try a second cell" }).waitFor();
 
+  // Generate random solvable puzzle
+  await page.locator("#btnOpenGenerator").click();
+  await page.locator("#modalGenerator").waitFor({ state: "visible" });
+  await page.locator("#genDifficultyGroup [data-difficulty='hard']").click();
+  await page.locator("#genSizeChips [data-w='8'][data-h='8']").click();
+  await page.locator("#btnSubmitGenerate").click();
+  await page.locator("#modalGenerator").waitFor({ state: "hidden" });
+  await page.locator("#metaTitle").getByText("8×8", { exact: false }).waitFor();
+  await page.locator(".grid-cell[data-position='7,7']").waitFor();
+  assert.equal(await page.locator(".grid-cell").count(), 64);
+
   // Delete a puzzle from Library -> My puzzles
   await page.getByRole("button", { name: "Library", exact: true }).click();
   const initialCount = await page.locator("#localPuzzlesList .catalog-entry").count();

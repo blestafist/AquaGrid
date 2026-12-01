@@ -12,6 +12,7 @@
     "Main navigation": ["Nawigacja główna", "Основная навигация", "Hauptnavigation"],
     "Language": ["Język", "Язык", "Sprache"],
     "Library": ["Biblioteka", "Библиотека", "Bibliothek"],
+    "Generate": ["Generuj", "Создать", "Generieren"],
     "Import / Export": ["Import / Eksport", "Импорт / Экспорт", "Import / Export"],
     "New puzzle": ["Nowa łamigłówka", "Новая головоломка", "Neues Rätsel"],
     "Light theme": ["Jasny motyw", "Светлая тема", "Helles Design"],
@@ -261,6 +262,39 @@
       "Suma wierszy: {rows} · Suma kolumn: {cols} · Domki: {houses}",
       "Сумма строк: {rows} · Сумма столбцов: {cols} · Домики: {houses}",
       "Zeilensumme: {rows} · Spaltensumme: {cols} · Häuser: {houses}",
+    ],
+
+    // Random Puzzle Generator
+    "Generate random puzzle": ["Wygeneruj losową łamigłówkę", "Случайная головоломка", "Zufälliges Rätsel erstellen"],
+    "Difficulty": ["Poziom trudności", "Сложность", "Schwierigkeit"],
+    "Easy": ["Łatwy", "Лёгкая", "Leicht"],
+    "Medium": ["Średni", "Средняя", "Mittel"],
+    "Hard": ["Trudny", "Сложная", "Schwer"],
+    "Very hard": ["Bardzo trudny", "Очень сложная", "Sehr schwer"],
+    "Direct logic only": ["Tylko prosta logika", "Только базовая логика", "Nur direkte Logik"],
+    "Line packing & commitments": ["Pakowanie linii i układy domków", "Упаковка линий и привязки", "Linienpackung & Zuordnungen"],
+    "Deep logical chains": ["Głębokie łańcuchy logiczne", "Глубокие логические цепочки", "Tiefe Logikketten"],
+    "Expert 1-step forcing": ["Eksperckie wymuszenia bez zgadywania", "Сложные выводы без угадывания", "Experten-Logik ohne Raten"],
+    "Board size": ["Rozmiar planszy", "Размер поля", "Spielfeldgröße"],
+    "Preset board sizes": ["Gotowe rozmiary planszy", "Готовые размеры поля", "Voreingestellte Größen"],
+    "Title (optional)": ["Tytuł (opcjonalnie)", "Название (необязательно)", "Titel (optional)"],
+    "Auto-generated title": ["Tytuł automatyczny", "Автоматическое название", "Automatischer Titel"],
+    "Every generated puzzle is verified uniquely solvable by pure logic — no guessing required.": [
+      "Każda wygenerowana łamigłówka ma jednoznaczne rozwiązanie i daje się rozwiązać wyłącznie logicznie, bez zgadywania.",
+      "Каждая созданная головоломка имеет единственное решение и решается чисто логически — без угадывания.",
+      "Jedes erzeugte Rätsel ist eindeutig und rein logisch lösbar – ganz ohne Raten.",
+    ],
+    "Generate puzzle": ["Generuj łamigłówkę", "Сгенерировать", "Rätsel generieren"],
+    "Generating…": ["Generowanie…", "Генерация…", "Wird erstellt…"],
+    "Width and height must be integers between 4 and 30.": [
+      "Szerokość i wysokość muszą być liczbami całkowitymi od 4 do 30.",
+      "Ширина и высота должны быть целыми числами от 4 до 30.",
+      "Breite und Höhe müssen ganze Zahlen zwischen 4 und 30 sein.",
+    ],
+    "Generated {width}×{height} puzzle ({difficulty}, {houses} houses)": [
+      "Wygenerowano łamigłówkę {width}×{height} ({difficulty}, domki: {houses})",
+      "Создана головоломка {width}×{height} ({difficulty}, домиков: {houses})",
+      "Rätsel {width}×{height} erstellt ({difficulty}, {houses} Häuser)",
     ],
 
     // Library Modal
