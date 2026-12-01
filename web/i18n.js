@@ -23,7 +23,7 @@
     "Tanks placed": ["Zbiorniki", "Резервуары", "Tanks"],
     "Puzzle options": ["Opcje łamigłówki", "Параметры головоломки", "Rätseloptionen"],
     "Share to Public catalog": ["Udostępnij w katalogu", "Добавить в общий каталог", "Im Katalog teilen"],
-    "Reset board": ["Wyczyść planszę", "Очистить поле", "Spielfeld leeren"],
+    "Clear board": ["Wyczyść planszę", "Очистить поле", "Spielfeld leeren"],
     "Delete puzzle": ["Usuń łamigłówkę", "Удалить головоломку", "Rätsel löschen"],
 
     // Board tools & grid
@@ -78,10 +78,10 @@
     "Rules": ["Zasady", "Правила", "Regeln"],
     "Controls": ["Sterowanie", "Управление", "Steuerung"],
     "Assistants": ["Asystenci", "Помощники", "Assistenten"],
-    "Git branches & checkpoints": [
-      "Gałęzie Git i punkty zapisu",
-      "Ветки Git и точки сохранения",
-      "Git-Zweige und Speicherpunkte",
+    "Branches & checkpoints": [
+      "Gałęzie i punkty zapisu",
+      "Ветки и точки сохранения",
+      "Zweige und Speicherpunkte",
     ],
     "Give every house exactly one tank in a cell directly above, below, left, or right of it. Link each tank to its house. Tanks cannot touch, even diagonally.": [
       "Przypisz każdemu domkowi dokładnie jeden zbiornik na polu bezpośrednio nad nim, pod nim, po lewej lub po prawej. Połącz każdy zbiornik z jego domkiem. Zbiorniki nie mogą się stykać, nawet po przekątnej.",
@@ -118,10 +118,20 @@
       "Включите «Показывать конфликты» для подсветки нарушений правил и «Авто-отметки X» для автоматического исключения клеток вокруг резервуаров и в заполненных рядах.",
       "Aktiviere „Konflikte zeigen“, um Regelverstöße live zu sehen, und „Auto-X“, um unmögliche Felder um Tanks und in fertigen Linien automatisch zu markieren.",
     ],
-    "Save a checkpoint before trying a guess, or create a new branch to explore an alternative solution path without affecting main. Click any commit node on the graph to jump to that step, or merge a branch back into main.": [
-      "Zapisz punkt przed ryzykownym ruchem lub utwórz nową gałąź, aby sprawdzić inny wariant bez zmian na main. Kliknij dowolny węzeł na grafie, by wrócić do tamtego kroku, albo scal gałąź z main.",
-      "Создайте точку сохранения перед проверкой гипотезы или откройте новую ветку, чтобы попробовать другой путь, не меняя main. Нажмите на любой узел на графе для перехода к шагу или слейте ветку обратно в main.",
-      "Setze vor einem Versuch einen Speicherpunkt oder erstelle einen Zweig für einen alternativen Lösungsweg ohne Einfluss auf main. Klicke im Graph auf jeden Schritt, um dorthin zu springen, oder überführe einen Zweig zurück in main.",
+    "Think of main as your primary solution and a checkpoint as a bookmark at a moment you trust.": [
+      "Traktuj gałąź „main” jako główną wersję planszy, a punkt zapisu jako zakładkę w miejscu, którego jesteś pewien.",
+      "Считайте «main» основным решением, а точку сохранения — закладкой на моменте, в котором вы уверены.",
+      "Sieh „main“ als deinen Hauptentwurf und einen Speicherpunkt als Lesezeichen an einer sicheren Stelle.",
+    ],
+    "Use New branch to open a separate side draft where you can test a guess without changing main. If the guess works out, press the Merge into main arrow to copy those moves back into main.": [
+      "Kliknij „Nowa gałąź”, aby utworzyć osobny brudnopis i przetestować pomysł bez psucia głównej planszy. Gdy się sprawdzi, użyj strzałki „Scal z main”, aby przenieść ruchy do main.",
+      "Нажмите «Новая ветка», чтобы открыть отдельный черновик и проверить догадку, не меняя main. Если вариант удачный, нажмите стрелку «Влить в main», чтобы перенести ходы обратно.",
+      "Mit „Neuer Zweig“ öffnest du einen Nebenentwurf, um eine Idee gefahrlos zu testen. Klappt sie, übernimm die Züge mit dem Pfeil „In main übernehmen“.",
+    ],
+    "Click any move on the timeline to jump to it. Use Reset branch to here on a checkpoint or earlier move to erase everything that came after it (side branches stay safe). Use Archive to hide finished drafts from the active bar while keeping their history.": [
+      "Kliknij dowolny krok na osi historii, aby do niego wrócić. Ikona cofnięcia przy punkcie zapisu lub wcześniejszym kroku trwale usuwa późniejsze ruchy w tej gałęzi (inne gałęzie pozostają bezpieczne). Archiwum ukrywa stare gałęzie na pasku, zachowując ich historię.",
+      "Нажмите на любой ход на шкале, чтобы перейти к нему. Кнопка полного сброса у точки сохранения или раннего хода очищает всё, что было сделано после (остальные ветки не пострадают). Архивация скрывает ненужные ветки из активных, сохраняя историю.",
+      "Klicke im Verlauf auf einen Zug, um dorthin zu springen. Mit „Zweig hierher zurücksetzen“ an einem Speicherpunkt oder früheren Zug löschst du alle späteren Züge (Nebenzweige bleiben sicher). „Archivieren“ blendet fertige Entwürfe oben aus, behält aber ihren Verlauf.",
     ],
 
     // Sidebar: Solve & Branches
@@ -147,12 +157,43 @@
     ],
     "Save checkpoint": ["Zapisz punkt", "Точка сохр.", "Speicherpunkt"],
     "New branch": ["Nowa gałąź", "Новая ветка", "Neuer Zweig"],
-    "Git branch history graph": ["Wizualizacja historii gałęzi Git", "Граф веток Git", "Git-Verlaufsgraph"],
+    "Branch history": ["Historia gałęzi", "История веток", "Zweigverlauf"],
     "HEAD": ["HEAD", "HEAD", "HEAD"],
     "Switch branch": ["Przełącz gałąź", "Переключить ветку", "Zweig wechseln"],
     "Fork from this step": ["Utwórz gałąź od tego kroku", "Создать ветку от этого шага", "Ab hier abzweigen"],
     "Fork branch": ["Utwórz gałąź", "Создать ветку", "Zweig erstellen"],
     "Merge into main": ["Scal z main", "Влить в main", "In main übernehmen"],
+    "Archive branch": ["Archiwizuj gałąź", "Архивировать ветку", "Zweig archivieren"],
+    "Restore branch": ["Przywróć z archiwum", "Восстановить из архива", "Wiederherstellen"],
+    "Archived": ["Zarchiwizowana", "В архиве", "Archiviert"],
+    "Archived ({count})": ["Archiwum ({count})", "Архив ({count})", "Archiv ({count})"],
+    "Branch archived": ["Zarchiwizowano gałąź", "Ветка перенесена в архив", "Zweig archiviert"],
+    "Branch restored": ["Przywrócono gałąź", "Ветка восстановлена", "Zweig wiederhergestellt"],
+    "Reset branch to here": [
+      "Cofnij gałąź tutaj (wyczyść późniejsze)",
+      "Сбросить ветку сюда (удалить всё после)",
+      "Zweig hierher zurücksetzen",
+    ],
+    "Reset branch {name} to this point and erase all later moves?": [
+      "Cofnąć gałąź „{name}” do tego miejsca i trwale usunąć wszystkie późniejsze ruchy?",
+      "Сбросить ветку «{name}» к этому моменту и удалить все ходы после него?",
+      "Zweig „{name}“ auf diesen Punkt zurücksetzen und alle späteren Züge löschen?",
+    ],
+    "Branch history reset to checkpoint": [
+      "Cofnięto historię gałęzi do punktu zapisu",
+      "История ветки сброшена к точке сохранения",
+      "Zweigverlauf auf Speicherpunkt zurückgesetzt",
+    ],
+    "Branch history reset to step": [
+      "Cofnięto historię gałęzi do wybranego kroku",
+      "История ветки сброшена к выбранному шагу",
+      "Zweigverlauf auf Schritt zurückgesetzt",
+    ],
+    "Cannot archive the main branch": [
+      "Nie można zarchiwizować gałęzi main",
+      "Нельзя архивировать ветку main",
+      "Der Zweig main kann nicht archiviert werden",
+    ],
     "Delete branch": ["Usuń gałąź", "Удалить ветку", "Zweig löschen"],
     "Delete checkpoint": ["Usuń punkt zapisu", "Удалить точку сохранения", "Speicherpunkt löschen"],
     "Restore checkpoint": ["Przywróć punkt zapisu", "Восстановить точку сохранения", "Speicherpunkt laden"],
@@ -531,7 +572,7 @@
     Tank: ["Zbiornik", "Резервуар", "Tank"],
     Excluded: ["X", "X", "X"],
     Note: ["Notatka", "Заметка", "Notiz"],
-    Empty: ["Wymaż", "Очистка", "Leer"],
+    Empty: ["Wyczyszczono", "Очищено", "Geleert"],
   };
 
   // Dynamic regex rules for parameterized backend strings.
@@ -674,33 +715,33 @@
     [
       /^Link \((\d+),(\d+)\) -> \((\d+),(\d+)\)$/,
       (m) => [
-        `Połącz (${m[1]},${m[2]}) → (${m[3]},${m[4]})`,
-        `Связь (${m[1]},${m[2]}) → (${m[3]},${m[4]})`,
-        `Verbinden (${m[1]},${m[2]}) → (${m[3]},${m[4]})`,
+        `Połączono (${m[1]},${m[2]}) → (${m[3]},${m[4]})`,
+        `Связано (${m[1]},${m[2]}) → (${m[3]},${m[4]})`,
+        `Verbunden (${m[1]},${m[2]}) → (${m[3]},${m[4]})`,
       ],
     ],
     [
       /^Unlink \((\d+),(\d+)\)$/,
       (m) => [
-        `Rozłącz (${m[1]},${m[2]})`,
-        `Убрать связь (${m[1]},${m[2]})`,
-        `Trennen (${m[1]},${m[2]})`,
+        `Rozłączono (${m[1]},${m[2]})`,
+        `Связь убрана (${m[1]},${m[2]})`,
+        `Getrennt (${m[1]},${m[2]})`,
       ],
     ],
     [
       /^Toggle row (\d+) mark$/,
       (m) => [
-        `Przekreśl wiersz ${m[1]}`,
+        `Przekreślono wiersz ${m[1]}`,
         `Метка строки ${m[1]}`,
-        `Zeile ${m[1]} markieren`,
+        `Zeile ${m[1]} markiert`,
       ],
     ],
     [
       /^Toggle col (\d+) mark$/,
       (m) => [
-        `Przekreśl kolumnę ${m[1]}`,
+        `Przekreślono kolumnę ${m[1]}`,
         `Метка столбца ${m[1]}`,
-        `Spalte ${m[1]} markieren`,
+        `Spalte ${m[1]} markiert`,
       ],
     ],
     [
