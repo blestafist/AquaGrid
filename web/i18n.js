@@ -272,9 +272,21 @@
     "Hard": ["Trudny", "Сложная", "Schwer"],
     "Very hard": ["Bardzo trudny", "Очень сложная", "Sehr schwer"],
     "Direct logic only": ["Tylko prosta logika", "Только базовая логика", "Nur direkte Logik"],
-    "Line packing & commitments": ["Pakowanie linii i układy domków", "Упаковка линий и привязки", "Linienpackung & Zuordnungen"],
-    "Deep logical chains": ["Głębokie łańcuchy logiczne", "Глубокие логические цепочки", "Tiefe Logikketten"],
-    "Expert 1-step forcing": ["Eksperckie wymuszenia bez zgadywania", "Сложные выводы без угадывания", "Experten-Logik ohne Raten"],
+    "Mostly basic logic, plus row and column patterns": [
+      "Głównie prosta logika oraz układy w wierszach i kolumnach",
+      "В основном простая логика и закономерности в строках и столбцах",
+      "Meist einfache Logik, dazu Muster in Zeilen und Spalten",
+    ],
+    "Tricky line patterns or house–tank chains": [
+      "Trudne układy w liniach lub łańcuchy powiązań domków ze zbiornikami",
+      "Сложные закономерности в линиях или цепочки связей домов и баков",
+      "Knifflige Linienmuster oder Zuordnungsketten zwischen Häusern und Tanks",
+    ],
+    "Prove a move by ruling out its opposite": [
+      "Udowodnij poprawność ruchu, wykluczając przeciwną możliwość",
+      "Докажите ход, исключив противоположный вариант",
+      "Einen Zug beweisen, indem du das Gegenteil ausschließt",
+    ],
     "Board size": ["Rozmiar planszy", "Размер поля", "Spielfeldgröße"],
     "Preset board sizes": ["Gotowe rozmiary planszy", "Готовые размеры поля", "Voreingestellte Größen"],
     "Title (optional)": ["Tytuł (opcjonalnie)", "Название (необязательно)", "Titel (optional)"],
@@ -295,6 +307,11 @@
       "Wygenerowano łamigłówkę {width}×{height} ({difficulty}, domki: {houses})",
       "Создана головоломка {width}×{height} ({difficulty}, домиков: {houses})",
       "Rätsel {width}×{height} erstellt ({difficulty}, {houses} Häuser)",
+    ],
+    "Requested: {requested}. Generated: {actual}.": [
+      "Wybrany poziom: {requested}. Wygenerowany poziom: {actual}.",
+      "Выбранный уровень: {requested}. Получился: {actual}.",
+      "Gewählt: {requested}. Erstellt: {actual}.",
     ],
 
     // Library Modal

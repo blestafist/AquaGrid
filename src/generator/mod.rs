@@ -28,6 +28,7 @@ pub struct GeneratedPuzzle {
     pub actual_difficulty: Difficulty,
     pub stats: DeductionStats,
     pub seed: u64,
+    /// Number of random layouts tried, including those sampled after the returned fallback.
     pub attempts: usize,
 }
 
@@ -150,6 +151,13 @@ fn fill_empty_line(
     is_row: bool,
     rng: &mut Rng,
 ) {
+    // Filling the other axis may already have put a tank on this line.
+    if tanks_vec.iter().any(|t| {
+        let line = if is_row { t.row } else { t.col };
+        line == line_idx
+    }) {
+        return;
+    }
     let cross_len = if is_row { width } else { height };
     let mut positions: Vec<usize> = (0..cross_len).collect();
     rng.shuffle(&mut positions);
@@ -196,6 +204,29 @@ fn fill_empty_line(
     }
     tank_grid[old.row * width + old.col] = true;
     tanks_vec.push(old);
+}
+
+fn find_house(
+    tank: Coord,
+    width: usize,
+    height: usize,
+    house_to_tank: &mut BTreeMap<Coord, Coord>,
+    visited: &mut BTreeSet<Coord>,
+) -> bool {
+    for house in tank.ortho_neighbors(width, height) {
+        // Tanks never touch, so these neighbors cannot be tank cells.
+        if !visited.insert(house) {
+            continue;
+        }
+        if let Some(&other) = house_to_tank.get(&house) {
+            if !find_house(other, width, height, house_to_tank, visited) {
+                continue;
+            }
+        }
+        house_to_tank.insert(house, tank);
+        return true;
+    }
+    false
 }
 
 fn build_random_layout(
@@ -301,38 +332,36 @@ fn build_random_layout(
 
     // Pair each tank with an orthogonal house (most-constrained tanks first).
     rng.shuffle(&mut tanks_vec);
-    tanks_vec.sort_by_key(|t| {
-        t.ortho_neighbors(width, height)
-            .into_iter()
-            .filter(|n| !tank_grid[n.row * width + n.col])
-            .count()
-    });
+    tanks_vec.sort_by_key(|t| t.ortho_neighbors(width, height).len());
 
-    let mut tanks = BTreeSet::new();
-    let mut houses = BTreeSet::new();
     let mut house_to_tank = BTreeMap::new();
 
-    for t in tanks_vec {
-        let mut opts: Vec<Coord> = t
+    for tank in tanks_vec {
+        let mut opts: Vec<Coord> = tank
             .ortho_neighbors(width, height)
             .into_iter()
-            .filter(|n| !tank_grid[n.row * width + n.col] && !houses.contains(n))
+            .filter(|n| !house_to_tank.contains_key(n))
             .collect();
         if opts.is_empty() {
-            tank_grid[t.row * width + t.col] = false;
-            continue;
+            // Reassign existing pairs before giving up on a blocked tank.
+            find_house(
+                tank,
+                width,
+                height,
+                &mut house_to_tank,
+                &mut BTreeSet::new(),
+            );
+        } else {
+            let house = opts.swap_remove(rng.gen_range(opts.len()));
+            house_to_tank.insert(house, tank);
         }
-        let h = opts.swap_remove(rng.gen_range(opts.len()));
-        tanks.insert(t);
-        houses.insert(h);
-        house_to_tank.insert(h, t);
     }
 
     SolutionLayout {
         width,
         height,
-        tanks,
-        houses,
+        tanks: house_to_tank.values().copied().collect(),
+        houses: house_to_tank.keys().copied().collect(),
         house_to_tank,
     }
 }
@@ -370,26 +399,26 @@ fn target_params(width: usize, height: usize, difficulty: Difficulty) -> (usize,
     }
 }
 
-fn difficulty_rank(d: Difficulty) -> i32 {
-    match d {
-        Difficulty::Easy => 0,
-        Difficulty::Medium => 1,
-        Difficulty::Hard => 2,
-        Difficulty::VeryHard => 3,
-    }
-}
-
-fn fallback_score(target: Difficulty, actual: Difficulty, stats: &DeductionStats) -> i64 {
-    let diff_dist = (difficulty_rank(target) - difficulty_rank(actual)).abs() as i64;
-    let tier1_pct = (stats.tier1_houses_solved * 100 / stats.total_houses.max(1)) as i64;
-    // Lower score is better.
+fn fallback_score(
+    target: Difficulty,
+    actual: Difficulty,
+    stats: &DeductionStats,
+) -> (u32, bool, usize, usize) {
+    let distance = (target as u32).abs_diff(actual as u32);
+    let tier1_pct = stats.tier1_houses_solved * 100 / stats.total_houses.max(1);
     let target_tier1 = match target {
         Difficulty::Easy => 100,
         Difficulty::Medium => 60,
         Difficulty::Hard => 20,
         Difficulty::VeryHard => 5,
     };
-    diff_dist * 10_000 + (tier1_pct - target_tier1).abs() * 10 + stats.zero_clues as i64
+    // At equal distance, a puzzle that is easier than requested is the safer fallback.
+    (
+        distance,
+        actual > target,
+        tier1_pct.abs_diff(target_tier1),
+        stats.zero_clues,
+    )
 }
 
 fn default_title(width: usize, height: usize, difficulty: Difficulty) -> String {
@@ -415,10 +444,10 @@ pub fn generate_puzzle(config: &GenerateConfig) -> Result<GeneratedPuzzle, Strin
         .filter(|s| !s.is_empty());
 
     let cells = config.width * config.height;
-    let outer_attempts = if cells >= 400 { 22 } else { 36 };
+    let outer_attempts: usize = if cells >= 400 { 22 } else { 36 };
     let max_repairs = 28usize;
 
-    let mut best_fallback: Option<(i64, GeneratedPuzzle)> = None;
+    let mut best_fallback: Option<GeneratedPuzzle> = None;
     let mut total_attempts = 0usize;
 
     for outer in 0..outer_attempts {
@@ -429,15 +458,10 @@ pub fn generate_puzzle(config: &GenerateConfig) -> Result<GeneratedPuzzle, Strin
             config.width,
             config.height,
             target_tanks,
-            avoid_zeros,
+            // Try both kinds of opening: zero clues can make basic progress easier.
+            avoid_zeros && outer.is_multiple_of(2),
             &mut rng,
         );
-
-        let effective_repair_tier = if config.difficulty == Difficulty::Hard && outer >= 16 {
-            4
-        } else {
-            repair_tier
-        };
 
         for repair_step in 0..=max_repairs {
             if layout.houses.len() < 2 {
@@ -448,7 +472,7 @@ pub fn generate_puzzle(config: &GenerateConfig) -> Result<GeneratedPuzzle, Strin
                 .unwrap_or_else(|| default_title(config.width, config.height, config.difficulty));
             let candidate = layout.to_puzzle("generated", &title);
 
-            let Ok(outcome) = run_deductive_solver(&candidate, effective_repair_tier) else {
+            let Ok(outcome) = run_deductive_solver(&candidate, repair_tier) else {
                 break;
             };
 
@@ -466,37 +490,27 @@ pub fn generate_puzzle(config: &GenerateConfig) -> Result<GeneratedPuzzle, Strin
                 let mut final_puzzle = candidate;
                 final_puzzle.title = final_title;
 
-                let zero_ok = if config.difficulty == Difficulty::VeryHard
-                    && avoid_zeros
-                    && outer < outer_attempts / 2
-                {
-                    outcome.stats.zero_clues == 0
-                } else {
-                    true
-                };
-
                 let result = GeneratedPuzzle {
                     puzzle: final_puzzle,
                     requested_difficulty: config.difficulty,
                     actual_difficulty: actual,
-                    stats: outcome.stats.clone(),
+                    stats: outcome.stats,
                     seed,
                     attempts: total_attempts,
                 };
 
-                if actual == config.difficulty && zero_ok {
+                if actual == config.difficulty {
                     return Ok(result);
                 }
 
-                let score = fallback_score(config.difficulty, actual, &outcome.stats);
-                let replace = best_fallback
-                    .as_ref()
-                    .is_none_or(|(best_score, _)| score < *best_score);
-                if replace {
-                    best_fallback = Some((score, result));
+                if best_fallback.as_ref().is_none_or(|best| {
+                    fallback_score(config.difficulty, actual, &result.stats)
+                        < fallback_score(config.difficulty, best.actual_difficulty, &best.stats)
+                }) {
+                    best_fallback = Some(result);
                 }
 
-                // Try a fresh layout if difficulty/zero-clue target didn't match.
+                // Try a fresh layout if the difficulty didn't match.
                 break;
             }
 
@@ -514,11 +528,12 @@ pub fn generate_puzzle(config: &GenerateConfig) -> Result<GeneratedPuzzle, Strin
         }
     }
 
-    if let Some((_, best)) = best_fallback {
+    if let Some(mut best) = best_fallback {
+        best.attempts = total_attempts;
         return Ok(best);
     }
 
-    // Guaranteed convergence fallback using full Tier 4 pruning.
+    // Last attempts with all deduction tiers enabled.
     for _ in 0..8 {
         total_attempts += 1;
         let mut layout =
@@ -574,13 +589,52 @@ mod tests {
     use crate::solver::deduce::analyze_puzzle;
 
     #[test]
+    fn skips_a_line_already_filled_by_the_other_axis() {
+        let tank = Coord::new(0, 0);
+        let mut tanks = vec![tank];
+        let mut grid = [false; 16];
+        grid[0] = true;
+
+        fill_empty_line(
+            4,
+            4,
+            &mut grid,
+            &mut tanks,
+            0,
+            false,
+            &mut Rng::from_seed(1),
+        );
+
+        assert_eq!(tanks, vec![tank]);
+    }
+
+    #[test]
+    fn reassigns_a_house_to_fit_a_blocked_tank() {
+        let blocked = Coord::new(0, 0);
+        let vertical = Coord::new(2, 0);
+        let horizontal = Coord::new(0, 2);
+        let mut pairs =
+            BTreeMap::from([(Coord::new(1, 0), vertical), (Coord::new(0, 1), horizontal)]);
+
+        assert!(find_house(blocked, 4, 4, &mut pairs, &mut BTreeSet::new()));
+        assert_eq!(pairs.len(), 3);
+        assert_eq!(
+            pairs.values().copied().collect::<BTreeSet<_>>(),
+            BTreeSet::from([blocked, vertical, horizontal])
+        );
+        assert!(pairs
+            .iter()
+            .all(|(house, tank)| tank.ortho_neighbors(4, 4).contains(house)));
+    }
+
+    #[test]
     fn generates_easy_medium_hard_8x8_with_zero_guessing_and_unique_solutions() {
         for difficulty in [Difficulty::Easy, Difficulty::Medium, Difficulty::Hard] {
             let res = generate_puzzle(&GenerateConfig {
                 width: 8,
                 height: 8,
                 difficulty,
-                seed: Some(100 + difficulty_rank(difficulty) as u64),
+                seed: Some(100 + difficulty as u64),
                 title: None,
             })
             .expect("8x8 generation must succeed");
@@ -593,10 +647,92 @@ mod tests {
                 SolveResult::Unique { .. }
             ));
             let stats = analyze_puzzle(&res.puzzle).expect("must analyze");
-            assert!(
-                stats.solved,
-                "generated {difficulty:?} puzzle must solve without guessing"
-            );
+            assert!(stats.solved);
+            assert_eq!(res.stats, stats);
+            assert_eq!(stats.suggested_difficulty, Some(res.actual_difficulty));
+        }
+    }
+
+    #[test]
+    fn reports_all_layout_attempts_when_returning_a_fallback() {
+        let fallback = (1..=4)
+            .map(|seed| {
+                generate_puzzle(&GenerateConfig {
+                    width: 4,
+                    height: 4,
+                    difficulty: Difficulty::VeryHard,
+                    seed: Some(seed),
+                    title: None,
+                })
+                .unwrap()
+            })
+            .find(|res| res.actual_difficulty != res.requested_difficulty)
+            .expect("a seed that returns a fallback on a 4x4");
+        assert!(fallback.attempts >= 36);
+        assert_eq!(
+            fallback.puzzle.title,
+            default_title(4, 4, fallback.actual_difficulty)
+        );
+    }
+
+    #[test]
+    fn prefers_easier_fallback_at_equal_distance() {
+        use Difficulty::{Easy, Hard, Medium, VeryHard};
+
+        let stats = analyze_puzzle(&crate::io::builtin_puzzles()[0]).unwrap();
+        assert!(fallback_score(Medium, Easy, &stats) < fallback_score(Medium, Hard, &stats));
+        assert!(fallback_score(Hard, VeryHard, &stats) < fallback_score(Hard, Easy, &stats));
+    }
+
+    #[test]
+    #[ignore = "batch calibration; run in release mode via CI workflow dispatch"]
+    fn generator_balance_report() {
+        use std::time::Instant;
+
+        // shortcut: fixed seeds measure generation, not player difficulty; tune with playtest feedback.
+        const SAMPLES: usize = 8;
+        println!("size,requested,easy,medium,hard,very_hard,no_result,avg_attempts,max_ms");
+        for (width, height) in [
+            (4, 4),
+            (4, 12),
+            (6, 6),
+            (8, 8),
+            (10, 10),
+            (12, 12),
+            (17, 16),
+            (20, 16),
+        ] {
+            for difficulty in [
+                Difficulty::Easy,
+                Difficulty::Medium,
+                Difficulty::Hard,
+                Difficulty::VeryHard,
+            ] {
+                let mut results = [0; 4];
+                let mut no_result = 0;
+                let mut attempts = 0;
+                let mut max_ms = 0;
+                for seed in 1..=SAMPLES as u64 {
+                    let start = Instant::now();
+                    match generate_puzzle(&GenerateConfig {
+                        width,
+                        height,
+                        difficulty,
+                        seed: Some(seed),
+                        title: None,
+                    }) {
+                        Ok(res) => {
+                            results[res.actual_difficulty as usize] += 1;
+                            attempts += res.attempts;
+                        }
+                        Err(_) => no_result += 1,
+                    }
+                    max_ms = max_ms.max(start.elapsed().as_millis());
+                }
+                let [easy, medium, hard, very_hard] = results;
+                let avg_attempts = attempts as f64 / (SAMPLES - no_result).max(1) as f64;
+                println!("{width}x{height},{difficulty:?},{easy},{medium},{hard},{very_hard},{no_result},{avg_attempts:.1},{max_ms}");
+            }
         }
     }
 
@@ -611,7 +747,7 @@ mod tests {
         };
         let a = generate_puzzle(&cfg).expect("first generation");
         let b = generate_puzzle(&cfg).expect("second generation");
-        assert_eq!(a.puzzle, b.puzzle);
+        assert_eq!(a, b);
         assert_eq!(a.puzzle.title, "Seeded 12x12");
         assert!(matches!(
             solve_puzzle(&a.puzzle, 2),

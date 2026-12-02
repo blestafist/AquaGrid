@@ -95,13 +95,43 @@ try {
   await page.locator(".git-commit-row.is-archived", { hasText: "Try a second cell" }).waitFor();
 
   // Generate random solvable puzzle
+  const generator = page.locator("#modalGenerator");
   await page.locator("#btnOpenGenerator").click();
-  await page.locator("#modalGenerator").waitFor({ state: "visible" });
+  await generator.waitFor({ state: "visible" });
+  await page.locator("#genWidth").fill("");
   await page.locator("#genDifficultyGroup [data-difficulty='hard']").click();
-  await page.locator("#genSizeChips [data-w='8'][data-h='8']").click();
+  assert.equal(await page.locator("#genWidth").inputValue(), "");
   await page.locator("#btnSubmitGenerate").click();
-  await page.locator("#modalGenerator").waitFor({ state: "hidden" });
-  await page.locator("#metaTitle").getByText("8×8", { exact: false }).waitFor();
+  await generator.getByRole("alert").filter({ hasText: "Width and height must be integers between 4 and 30." }).waitFor();
+  await page.locator("#genSizeChips [data-w='8'][data-h='8']").click();
+  let releaseGeneration;
+  const pendingGeneration = new Promise((resolve) => { releaseGeneration = resolve; });
+  const delayGeneration = async (route) => {
+    if (route.request().postDataJSON().path !== "/api/generate") return route.continue();
+    await pendingGeneration;
+    const response = await route.fetch();
+    const json = await response.json();
+    if (response.ok() && json.data.actual_difficulty === "hard") {
+      // Exercise fallback feedback even if this random request matches the chosen level.
+      json.data.requested_difficulty = "very_hard";
+    }
+    await route.fulfill({ response, json });
+  };
+  await page.route("**/api/local", delayGeneration);
+  try {
+    await page.locator("#btnSubmitGenerate").click();
+    await generator.getByRole("button", { name: "Generating…" }).waitFor();
+    assert.ok(await generator.getByRole("button", { name: "Cancel", exact: true }).isDisabled());
+    await page.keyboard.press("Escape");
+    assert.ok(await generator.isVisible());
+    releaseGeneration();
+    await generator.waitFor({ state: "hidden" });
+    await page.locator("#statusBanner").filter({ hasText: /Requested: .*\. Generated:/ }).waitFor();
+  } finally {
+    releaseGeneration();
+    await page.unroute("**/api/local", delayGeneration);
+  }
+  await page.getByRole("heading", { name: /8×8/ }).waitFor();
   await page.locator(".grid-cell[data-position='7,7']").waitFor();
   assert.equal(await page.locator(".grid-cell").count(), 64);
 
@@ -131,6 +161,13 @@ try {
   await mobile.locator(".grid-cell").first().waitFor();
   assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await mobile.screenshot({ path: "browser-captures/mobile.png", fullPage: true });
+  await mobile.locator("#btnOpenGenerator").tap();
+  const mobileGenerator = mobile.locator("#modalGenerator");
+  await mobileGenerator.locator("[data-w='6'][data-h='6']").tap();
+  await mobileGenerator.locator("[data-difficulty='easy']").tap();
+  await mobileGenerator.locator("#btnSubmitGenerate").tap();
+  await mobileGenerator.waitFor({ state: "hidden" });
+  await mobile.getByRole("heading", { name: /6×6/ }).waitFor();
   for (const [locale, title] of [
     ["pl", "Jak grać w Architekta"],
     ["ru", "Как играть в «Архитект»"],

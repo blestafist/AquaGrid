@@ -1775,12 +1775,18 @@
       hard: "Hard",
       very_hard: "Very hard",
     };
+    const generatorDialog = document.getElementById("modalGenerator");
+    const genSubmit = document.getElementById("btnSubmitGenerate");
+    const genControls = generatorDialog.querySelectorAll("button, input");
 
-    function syncGeneratorControls() {
-      const gen = state.generator;
+    function syncGeneratorDifficulty() {
       document.querySelectorAll("#genDifficultyGroup .gen-diff-card").forEach((btn) => {
-        btn.setAttribute("aria-checked", String(btn.dataset.difficulty === gen.difficulty));
+        btn.setAttribute("aria-checked", String(btn.dataset.difficulty === state.generator.difficulty));
       });
+    }
+
+    function syncGeneratorSize() {
+      const gen = state.generator;
       document.getElementById("genWidth").value = String(gen.width);
       document.getElementById("genHeight").value = String(gen.height);
       syncGeneratorChips(gen.width, gen.height);
@@ -1795,16 +1801,21 @@
 
     document.getElementById("btnOpenGenerator").addEventListener("click", () => {
       document.getElementById("genErrorBox").classList.add("hidden");
-      document.getElementById("btnSubmitGenerate").textContent = t("Generate puzzle");
-      syncGeneratorControls();
-      document.getElementById("modalGenerator").showModal();
+      genSubmit.textContent = t("Generate puzzle");
+      syncGeneratorDifficulty();
+      syncGeneratorSize();
+      generatorDialog.showModal();
+    });
+
+    generatorDialog.addEventListener("cancel", (event) => {
+      if (state.generator.busy) event.preventDefault();
     });
 
     document.getElementById("genDifficultyGroup").addEventListener("click", (e) => {
       const btn = e.target.closest(".gen-diff-card");
       if (!btn) return;
       state.generator.difficulty = btn.dataset.difficulty;
-      syncGeneratorControls();
+      syncGeneratorDifficulty();
     });
 
     document.getElementById("genSizeChips").addEventListener("click", (e) => {
@@ -1812,7 +1823,7 @@
       if (!chip) return;
       state.generator.width = Number(chip.dataset.w);
       state.generator.height = Number(chip.dataset.h);
-      syncGeneratorControls();
+      syncGeneratorSize();
     });
 
     for (const id of ["genWidth", "genHeight"]) {
@@ -1825,7 +1836,7 @@
       });
     }
 
-    document.getElementById("btnSubmitGenerate").addEventListener("click", async () => {
+    genSubmit.addEventListener("click", async () => {
       if (state.generator.busy) return;
       const errBox = document.getElementById("genErrorBox");
       errBox.classList.add("hidden");
@@ -1838,10 +1849,9 @@
         return;
       }
 
-      const submitBtn = document.getElementById("btnSubmitGenerate");
       state.generator.busy = true;
-      submitBtn.disabled = true;
-      submitBtn.textContent = t("Generating…");
+      genControls.forEach((control) => { control.disabled = true; });
+      genSubmit.textContent = t("Generating…");
 
       try {
         const title = document.getElementById("genTitle").value.trim();
@@ -1855,25 +1865,33 @@
             share_as_preset: document.getElementById("chkGenSharePreset").checked,
           }),
         });
-        document.getElementById("modalGenerator").close();
+        generatorDialog.close();
         document.getElementById("genTitle").value = "";
         applyView(res.view);
-        const diffText = t(difficultyLabels[res.actual_difficulty] || "Medium");
-        showSnackbar(
-          t("Generated {width}×{height} puzzle ({difficulty}, {houses} houses)", {
-            width: w,
-            height: h,
-            difficulty: diffText,
-            houses: res.houses_count,
-          })
-        );
+        const difficulty = t(difficultyLabels[res.actual_difficulty]);
+        if (res.actual_difficulty !== res.requested_difficulty) {
+          showStatusBanner("warning", t("Requested: {requested}. Generated: {actual}.", {
+            requested: t(difficultyLabels[res.requested_difficulty]),
+            actual: difficulty,
+          }));
+        } else {
+          showSnackbar(
+            t("Generated {width}×{height} puzzle ({difficulty}, {houses} houses)", {
+              width: w,
+              height: h,
+              difficulty,
+              houses: res.houses_count,
+            })
+          );
+        }
       } catch (err) {
         errBox.textContent = err.message;
         errBox.classList.remove("hidden");
       } finally {
         state.generator.busy = false;
-        submitBtn.disabled = false;
-        submitBtn.textContent = t("Generate puzzle");
+        genControls.forEach((control) => { control.disabled = false; });
+        genSubmit.textContent = t("Generate puzzle");
+        if (generatorDialog.open) genSubmit.focus();
       }
     });
 
