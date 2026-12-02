@@ -26,6 +26,19 @@ docker compose up -d
 
 Then open [http://localhost:18083](http://localhost:18083).
 
+## Random puzzle difficulty
+
+Difficulty describes the logic needed, not the board size. A larger board can still take longer at the same level.
+
+| Level | What it takes |
+| --- | --- |
+| Easy | Direct deductions from clues, neighboring cells, and forced house–tank pairs. |
+| Medium | Row and column patterns after basic deductions pair at least half the houses. |
+| Hard | Row and column patterns are needed earlier, or several houses must be considered together to work out their pairings. |
+| Very hard | At least one move must be proved by showing that its opposite leads to a contradiction. |
+
+Every generated puzzle must have one solution and be solvable by deduction. If the generator cannot find the requested level within its search budget, it reports the level it actually produced. Small boards may have fewer candidates for advanced levels. A manual run of the **CI** workflow prints a fixed-seed balance report by size and requested level, including fallbacks and generation times.
+
 ## Where progress is stored
 
 Your collection, undo/redo history, checkpoints, and branches live in **IndexedDB** for the current browser profile and site address. Clearing that site's data deletes them. Download a JSON backup before clearing site data or moving to a different browser. Solving still requires the server: it receives the current workspace for the duration of a request to apply the Rust rules or run the solver, but does not keep a private workspace between requests.

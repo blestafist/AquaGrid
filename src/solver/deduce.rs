@@ -897,24 +897,13 @@ pub fn classify_difficulty(stats: &DeductionStats) -> Option<Difficulty> {
     if !stats.solved {
         return None;
     }
-    if stats.max_tier_used <= 1 {
-        return Some(Difficulty::Easy);
-    }
-    let total = stats.total_houses.max(1);
-    let tier1_pct = (stats.tier1_houses_solved * 100) / total;
-    let tier3_pct = (stats.tier3_houses_solved * 100) / total;
-
-    if stats.max_tier_used == 4 && (tier3_pct < 75 || stats.tier4_steps >= 3) {
-        return Some(Difficulty::VeryHard);
-    }
-    if ((stats.max_tier_used == 2 || stats.max_tier_used == 3)
-        && tier1_pct < 50
-        && stats.total_houses >= 12)
-        || (stats.max_tier_used == 4 && stats.tier4_steps <= 2)
-    {
-        return Some(Difficulty::Hard);
-    }
-    Some(Difficulty::Medium)
+    Some(match stats.max_tier_used {
+        0 | 1 => Difficulty::Easy,
+        // A packing bottleneck early in the solve is hard even on a small board.
+        2 if stats.tier1_houses_solved * 2 >= stats.total_houses => Difficulty::Medium,
+        2 | 3 => Difficulty::Hard,
+        _ => Difficulty::VeryHard,
+    })
 }
 
 /// Runs the pure-logical (zero-guessing) solver up to `max_tier` (1..=4).
@@ -1000,8 +989,31 @@ pub fn analyze_puzzle(puzzle: &PuzzleDef) -> Result<DeductionStats, ()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::io::parse_puzzle_json;
+    use crate::io::{builtin_puzzles, parse_puzzle_json};
     use crate::solver::{solve_puzzle, SolveResult};
+
+    #[test]
+    fn grades_by_deductions_instead_of_house_count() {
+        let mut stats = analyze_puzzle(&builtin_puzzles()[0]).unwrap();
+        for houses in [8, 40] {
+            stats.total_houses = houses;
+            stats.max_tier_used = 2;
+            stats.tier1_houses_solved = houses / 2;
+            stats.tier2_houses_solved = houses;
+            stats.tier3_houses_solved = houses;
+            assert_eq!(classify_difficulty(&stats), Some(Difficulty::Medium));
+            stats.tier1_houses_solved -= 1;
+            assert_eq!(classify_difficulty(&stats), Some(Difficulty::Hard));
+            stats.tier1_houses_solved = houses - 2;
+            stats.tier2_houses_solved = houses - 2;
+            stats.max_tier_used = 3;
+            assert_eq!(classify_difficulty(&stats), Some(Difficulty::Hard));
+            stats.tier3_houses_solved = houses - 2;
+            stats.max_tier_used = 4;
+            stats.tier4_steps = 1;
+            assert_eq!(classify_difficulty(&stats), Some(Difficulty::VeryHard));
+        }
+    }
 
     #[test]
     fn analyzes_6x6_starter_as_easy_zero_guessing() {

@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches: ["**"]
   pull_request:
@@ -37,6 +38,11 @@ jobs:
       - name: Run clippy
         run: cargo clippy --all-targets -- -D warnings
 
+      - name: Report generator balance
+        if: github.event_name == 'workflow_dispatch'
+        timeout-minutes: 10
+        run: cargo test --release generator_balance_report -- --ignored --nocapture
+
   browser:
     name: Browser workspace & responsive layouts
     runs-on: ubuntu-24.04
@@ -69,6 +75,7 @@ jobs:
           path: browser-captures/
   docker:
     name: Docker Build & Push GHCR
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     needs: rust
     permissions:

@@ -448,7 +448,7 @@ fn solve_internal(
 
     search(&mut ctx, initial);
 
-    if ctx.aborted && ctx.solutions.is_empty() {
+    if ctx.aborted && ctx.solutions.len() < 2 {
         return SolveResult::Aborted {
             nodes_explored: ctx.nodes_explored,
         };
@@ -782,6 +782,35 @@ mod tests {
             }
             other => panic!("Expected Unique solution, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn one_solution_found_before_search_limit_does_not_prove_uniqueness() {
+        // The tanks are forced into the corners, but there are two ways to link them.
+        let puzzle = PuzzleDef::new(
+            "ring",
+            "Ring",
+            3,
+            3,
+            vec![2, 0, 2],
+            vec![2, 0, 2],
+            [
+                Coord::new(0, 1),
+                Coord::new(1, 0),
+                Coord::new(1, 2),
+                Coord::new(2, 1),
+            ],
+        );
+        let first = solve_internal(&puzzle, None, 1, 2);
+        assert!(first.first_solution().is_some());
+        assert!(matches!(
+            solve_internal(&puzzle, None, 2, 2),
+            SolveResult::Aborted { .. }
+        ));
+        assert!(matches!(
+            solve_puzzle(&puzzle, 2),
+            SolveResult::Multiple { .. }
+        ));
     }
 
     #[test]
