@@ -54,6 +54,44 @@
     return Math.abs(a.row - b.row) + Math.abs(a.col - b.col) === 1;
   }
 
+  const SIDE_DIRS = [
+    { dir: "up", dr: -1, dc: 0, label: "Up" },
+    { dir: "down", dr: 1, dc: 0, label: "Down" },
+    { dir: "left", dr: 0, dc: -1, label: "Left" },
+    { dir: "right", dr: 0, dc: 1, label: "Right" },
+  ];
+
+  function sideKey(house, cell) {
+    return `${keyOf(house.row, house.col)}>${keyOf(cell.row, cell.col)}`;
+  }
+
+  function buildBlockedSideSet(v) {
+    return new Set((v.board.blocked_sides || []).map((s) => sideKey(s.house, s.cell)));
+  }
+
+  // Neighbor cell on `dir` side of a house, or null if off-board or another house.
+  function sideNeighbor(v, houses, row, col, dir) {
+    const side = SIDE_DIRS.find((s) => s.dir === dir);
+    const r = row + side.dr;
+    const c = col + side.dc;
+    if (r < 0 || c < 0 || r >= v.puzzle.height || c >= v.puzzle.width || houses.has(keyOf(r, c))) return null;
+    return { row: r, col: c };
+  }
+
+  function toggleSide(row, col, dir) {
+    const v = state.view;
+    if (!v) return false;
+    const houses = buildHouseSet(v);
+    if (!houses.has(keyOf(row, col))) return false;
+    const cell = sideNeighbor(v, houses, row, col, dir);
+    if (!cell) return false;
+    const house = { row, col };
+    const blocked = !buildBlockedSideSet(v).has(sideKey(house, cell));
+    state.linkStart = null;
+    sendAction({ type: "set_side_blocked", house, cell, blocked });
+    return true;
+  }
+
   function branchColor(lane) {
     return `var(--branch-${lane % 5})`;
   }
@@ -355,6 +393,7 @@
     const conflictRows = new Set(v.conflict_mode ? v.conflicts.conflict_rows : []);
     const conflictCols = new Set(v.conflict_mode ? v.conflicts.conflict_cols : []);
     const linked = new Set(normalizeLinkEntries(v.board.links).flatMap((coords) => coords.map((c) => keyOf(c.row, c.col))));
+    const blockedSides = buildBlockedSideSet(v);
 
     function setupGridButton(button, row, col, label) {
       button.type = "button";
@@ -401,11 +440,26 @@
         const isHouse = houses.has(k);
         const mark = getCellMark(v, r, c);
         const markLabel = isHouse ? "House" : { tank: "Tank", excluded: "Mark X", note: "Note", empty: "Empty" }[mark];
-        setupGridButton(cell, r, c, `${t("Row")} ${r + 1}, ${t("Column")} ${c + 1}: ${t(markLabel)}${linked.has(k) ? `, ${t("Linked")}` : ""}${conflictCells.has(k) ? `, ${t("Conflict")}` : ""}`);
+        const sides = isHouse
+          ? SIDE_DIRS.map((side) => ({ ...side, cell: sideNeighbor(v, houses, r, c, side.dir) })).filter((side) => side.cell)
+          : [];
+        for (const side of sides) side.blocked = blockedSides.has(sideKey({ row: r, col: c }, side.cell));
+        const blockedLabels = sides.filter((side) => side.blocked).map((side) => t(side.label));
+        setupGridButton(cell, r, c, `${t("Row")} ${r + 1}, ${t("Column")} ${c + 1}: ${t(markLabel)}${linked.has(k) ? `, ${t("Linked")}` : ""}${blockedLabels.length ? `, ${t("Blocked sides: {sides}", { sides: blockedLabels.join(", ") })}` : ""}${conflictCells.has(k) ? `, ${t("Conflict")}` : ""}`);
 
         if (isHouse) {
           cell.classList.add("house-cell");
           cell.innerHTML = `<div class="cell-glyph">${HOUSE_SVG}</div>`;
+          for (const side of sides) {
+            const handle = document.createElement("span");
+            handle.className = `side-handle side-${side.dir}`;
+            handle.dataset.side = side.dir;
+            handle.classList.toggle("blocked", side.blocked);
+            handle.classList.toggle("verify-wrong", Boolean(state.verifyOverlay?.wrongSides.has(sideKey({ row: r, col: c }, side.cell))));
+            handle.title = t(side.blocked ? "Unblock this side (Shift+Arrow)" : "Block this side: its tank is not here (Shift+Arrow)");
+            handle.setAttribute("aria-hidden", "true");
+            cell.append(handle);
+          }
         } else if (mark === "tank") {
           cell.classList.add("tank-cell");
           cell.innerHTML = `<div class="cell-glyph">${TANK_SVG}</div>`;
@@ -1249,19 +1303,35 @@
       if (!direction) return;
       e.preventDefault();
       const { row, col } = parseKey(e.target.dataset.position);
+      if (e.shiftKey) {
+        const dir = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" }[e.key];
+        if (e.target.classList.contains("grid-cell")) toggleSide(row, col, dir);
+        return;
+      }
       grid.querySelector(`[data-position="${keyOf(row + direction[0], col + direction[1])}"]`)?.focus();
     });
 
     grid.addEventListener("click", (e) => {
       const cell = e.target.closest(".grid-cell");
       if (cell && state.view && (e.detail === 0 || e.pointerType === "touch")) {
-        selectBoardCell(parseKey(cell.dataset.position));
+        const handle = e.target.closest(".side-handle");
+        const { row, col } = parseKey(cell.dataset.position);
+        if (handle && e.detail !== 0) {
+          toggleSide(row, col, handle.dataset.side);
+          return;
+        }
+        selectBoardCell({ row, col });
       }
     });
 
     grid.addEventListener("pointerdown", (e) => {
       const cellEl = e.target.closest(".grid-cell");
       if (!cellEl || !state.view || e.pointerType === "touch") return;
+      const handle = e.target.closest(".side-handle");
+      if (handle && e.button === 0) {
+        toggleSide(Number(cellEl.dataset.row), Number(cellEl.dataset.col), handle.dataset.side);
+        return;
+      }
       const r = Number(cellEl.dataset.row);
       const c = Number(cellEl.dataset.col);
       const v = state.view;
@@ -1573,6 +1643,7 @@
           wrongTanks: new Set(rep.wrong_tanks.map((c) => keyOf(c.row, c.col))),
           wrongExclusions: new Set(rep.wrong_exclusions.map((c) => keyOf(c.row, c.col))),
           wrongLinks: new Set(rep.wrong_links.map((c) => keyOf(c.row, c.col))),
+          wrongSides: new Set((rep.wrong_sides || []).map((s) => sideKey(s.house, s.cell))),
         };
         if (rep.is_solved) showStatusBanner("success", rep.summary);
         else if (rep.is_solvable_from_here) showStatusBanner("info", rep.summary);
