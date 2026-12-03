@@ -670,6 +670,22 @@ pub struct WorkspaceState {
 }
 
 impl WorkspaceState {
+    pub(crate) fn active_session(&self) -> &PuzzleSession {
+        self.sessions
+            .iter()
+            .find(|s| s.id == self.active_session_id)
+            .unwrap_or(&self.sessions[0])
+    }
+
+    pub(crate) fn active_session_mut(&mut self) -> &mut PuzzleSession {
+        let active_id = self.active_session_id.clone();
+        if let Some(pos) = self.sessions.iter().position(|s| s.id == active_id) {
+            &mut self.sessions[pos]
+        } else {
+            &mut self.sessions[0]
+        }
+    }
+
     pub fn from_presets(presets: &[PuzzleDef]) -> Self {
         let list = if presets.is_empty() {
             builtin_puzzles()

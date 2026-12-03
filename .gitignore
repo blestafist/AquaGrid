@@ -1,5 +1,7 @@
 /target
 /data
 Cargo.lock
+/web/play.js
+/web/play_bg.wasm
 *.swp
 .DS_Store
