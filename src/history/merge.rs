@@ -106,6 +106,26 @@ fn merge_boards(
         }
     }
 
+    result.blocked_sides = base
+        .blocked_sides
+        .iter()
+        .chain(&main.blocked_sides)
+        .chain(&source.blocked_sides)
+        .copied()
+        .filter(|side| {
+            let (b, m, s) = (
+                base.blocked_sides.contains(side),
+                main.blocked_sides.contains(side),
+                source.blocked_sides.contains(side),
+            );
+            if m == b {
+                s
+            } else {
+                m
+            }
+        })
+        .collect();
+
     result.links.clear();
     let tanks: BTreeSet<Coord> = base
         .links
@@ -128,6 +148,13 @@ fn merge_boards(
             }
             result.links.insert(tank, house);
         }
+    }
+    if result
+        .links
+        .iter()
+        .any(|(&tank, &house)| result.is_side_blocked(house, tank))
+    {
+        return Err("Merge conflict: a link crosses a blocked house side.".to_string());
     }
     result
         .validate(puzzle)
@@ -181,6 +208,51 @@ mod tests {
             session.current_board().get(&session.puzzle, a),
             PlayerCell::Excluded
         );
+    }
+
+    #[test]
+    fn merges_blocked_sides_from_both_branches() {
+        let mut session = PuzzleSession::new("test", builtin_puzzles().remove(0));
+        let house = Coord::new(0, 1);
+        let block = |session: &mut PuzzleSession, cell: Coord, blocked: bool| {
+            assert!(session.apply_action(BoardAction::SetSideBlocked {
+                house,
+                cell,
+                blocked,
+            }));
+        };
+        block(&mut session, Coord::new(0, 0), true);
+        let branch = session.fork_branch(None, None, None).unwrap();
+        block(&mut session, Coord::new(1, 1), true);
+        block(&mut session, Coord::new(0, 0), false);
+        session.switch_branch("main").unwrap();
+        block(&mut session, Coord::new(0, 2), true);
+
+        assert!(session.merge_into_main(&branch.id).unwrap());
+        let board = session.current_board();
+        assert!(!board.is_side_blocked(house, Coord::new(0, 0)));
+        assert!(board.is_side_blocked(house, Coord::new(1, 1)));
+        assert!(board.is_side_blocked(house, Coord::new(0, 2)));
+    }
+
+    #[test]
+    fn rejects_link_across_side_blocked_in_other_branch() {
+        let mut session = PuzzleSession::new("test", builtin_puzzles().remove(0));
+        let house = Coord::new(0, 1);
+        let cell = Coord::new(0, 2);
+        let branch = session.fork_branch(None, None, None).unwrap();
+        mark(&mut session, cell, PlayerCell::Tank);
+        assert_eq!(session.current_board().tank_linked_house(cell), Some(house));
+        session.switch_branch("main").unwrap();
+        assert!(session.apply_action(BoardAction::SetSideBlocked {
+            house,
+            cell,
+            blocked: true,
+        }));
+        let before = session.clone();
+        let error = session.merge_into_main(&branch.id).unwrap_err();
+        assert!(error.contains("blocked house side"));
+        assert_eq!(session, before);
     }
 
     #[test]

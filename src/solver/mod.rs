@@ -2,7 +2,7 @@ pub mod deduce;
 
 pub use deduce::{DeductionStats, Difficulty};
 
-use crate::model::{BoardState, Coord, PlayerCell, PuzzleDef};
+use crate::model::{BoardState, Coord, HouseSide, PlayerCell, PuzzleDef};
 use crate::rules::{analyze_conflicts, ConflictReport};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -82,6 +82,9 @@ pub struct VerifyReport {
     pub wrong_tanks: Vec<Coord>,
     pub wrong_exclusions: Vec<Coord>,
     pub wrong_links: Vec<Coord>,
+    /// Blocked house sides where the unique solution places that house's tank.
+    #[serde(default)]
+    pub wrong_sides: Vec<HouseSide>,
     pub summary: String,
 }
 
@@ -156,6 +159,7 @@ impl SolverState {
                 if !puzzle.in_bounds(t)
                     || !puzzle.is_house(h)
                     || !t.is_ortho_adjacent(h)
+                    || b.is_side_blocked(h, t)
                     || b.get(puzzle, t) != PlayerCell::Tank
                 {
                     return Err(());
@@ -179,6 +183,7 @@ impl SolverState {
                     .ortho_neighbors(h)
                     .into_iter()
                     .filter(|&n| !puzzle.is_house(n))
+                    .filter(|&n| board.is_none_or(|b| !b.is_side_blocked(h, n)))
                     .map(|n| puzzle.idx(n))
                     .filter(|&n_idx| cells[n_idx] != CellDomain::Excluded)
                     .collect();
@@ -278,6 +283,7 @@ pub fn verify_board(puzzle: &PuzzleDef, board: &BoardState) -> VerifyReport {
             wrong_tanks: Vec::new(),
             wrong_exclusions: Vec::new(),
             wrong_links: Vec::new(),
+            wrong_sides: Vec::new(),
             summary: "Puzzle solved cleanly with zero errors!".to_string(),
         };
     }
@@ -292,13 +298,15 @@ pub fn verify_board(puzzle: &PuzzleDef, board: &BoardState) -> VerifyReport {
             wrong_tanks: Vec::new(),
             wrong_exclusions: Vec::new(),
             wrong_links: Vec::new(),
+            wrong_sides: Vec::new(),
             summary: "Current board is consistent and still solvable.".to_string(),
         };
     }
 
     // Current board is not completable — compare with blank puzzle solution if available.
     let blank_solve = solve_puzzle(puzzle, 2);
-    let (unique_flag, wrong_tanks, wrong_exclusions, wrong_links, summary) = match blank_solve {
+    let (unique_flag, wrong_tanks, wrong_exclusions, wrong_links, wrong_sides, summary) =
+        match blank_solve {
         SolveResult::Unique { solution, .. } => {
             let mut wt = Vec::new();
             let mut wx = Vec::new();
@@ -321,8 +329,22 @@ pub fn verify_board(puzzle: &PuzzleDef, board: &BoardState) -> VerifyReport {
                     wl.push(t);
                 }
             }
-            let total_mistakes = wt.len() + wx.len() + wl.len();
-            let msg = if total_mistakes > 0 {
+            let ws: Vec<HouseSide> = board
+                .blocked_sides
+                .iter()
+                .copied()
+                .filter(|side| solution.links.get(&side.cell) == Some(&side.house))
+                .collect();
+            let total_mistakes = wt.len() + wx.len() + wl.len() + ws.len();
+            let msg = if !ws.is_empty() {
+                format!(
+                    "Board is unsolvable from here: {} wrong tank(s), {} wrong X mark(s), {} wrong link(s), {} wrong blocked side(s).",
+                    wt.len(),
+                    wx.len(),
+                    wl.len(),
+                    ws.len()
+                )
+            } else if total_mistakes > 0 {
                 format!(
                     "Board is unsolvable from here: {} wrong tank(s), {} wrong X mark(s), {} wrong link(s).",
                     wt.len(),
@@ -332,10 +354,11 @@ pub fn verify_board(puzzle: &PuzzleDef, board: &BoardState) -> VerifyReport {
             } else {
                 "Board is unsolvable from the current state.".to_string()
             };
-            (Some(true), wt, wx, wl, msg)
+            (Some(true), wt, wx, wl, ws, msg)
         }
         SolveResult::Multiple { .. } => (
             Some(false),
+            Vec::new(),
             Vec::new(),
             Vec::new(),
             Vec::new(),
@@ -347,10 +370,12 @@ pub fn verify_board(puzzle: &PuzzleDef, board: &BoardState) -> VerifyReport {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
             "This puzzle definition itself has no valid solution.".to_string(),
         ),
         SolveResult::Aborted { .. } => (
             None,
+            Vec::new(),
             Vec::new(),
             Vec::new(),
             Vec::new(),
@@ -366,6 +391,7 @@ pub fn verify_board(puzzle: &PuzzleDef, board: &BoardState) -> VerifyReport {
         wrong_tanks,
         wrong_exclusions,
         wrong_links,
+        wrong_sides,
         summary,
     }
 }
@@ -842,6 +868,34 @@ mod tests {
         assert!(!report.is_solvable_from_here);
         assert!(report.wrong_tanks.contains(&Coord::new(0, 0)));
         assert!(report.wrong_exclusions.contains(&Coord::new(2, 2)));
+    }
+
+    #[test]
+    fn solver_respects_blocked_sides_and_verify_flags_wrong_ones() {
+        let p = example_6x6();
+        let house = Coord::new(0, 1);
+        let solution_cell = Coord::new(0, 2);
+
+        // Blocking a wrong side keeps the board solvable and pins the house to the rest.
+        let mut board = BoardState::new(&p);
+        board.set_side_blocked(&p, house, Coord::new(0, 0), true);
+        board.set_side_blocked(&p, house, Coord::new(1, 1), true);
+        let solved = solve_from_board(&p, &board, 2);
+        let solution = solved.first_solution().expect("still solvable");
+        assert_eq!(solution.links.get(&solution_cell), Some(&house));
+        assert!(verify_board(&p, &board).is_solvable_from_here);
+
+        // Blocking the side the unique solution uses is reported as a wrong blocked side.
+        let mut board = BoardState::new(&p);
+        board.set_side_blocked(&p, house, solution_cell, true);
+        assert!(solve_from_board(&p, &board, 1).first_solution().is_none());
+        let report = verify_board(&p, &board);
+        assert!(!report.is_solvable_from_here);
+        assert_eq!(
+            report.wrong_sides,
+            vec![HouseSide::new(house, solution_cell)]
+        );
+        assert!(report.summary.contains("1 wrong blocked side(s)"));
     }
 
     #[test]

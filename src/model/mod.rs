@@ -166,6 +166,15 @@ impl PuzzleDef {
         c.king_neighbors(self.width, self.height)
     }
 
+    /// Returns true if `house` is a house and `cell` is an in-bounds, non-house cell
+    /// orthogonally adjacent to it, i.e. the border between them can be blocked.
+    pub fn is_house_side(&self, house: Coord, cell: Coord) -> bool {
+        self.is_house(house)
+            && self.in_bounds(cell)
+            && !self.is_house(cell)
+            && house.is_ortho_adjacent(cell)
+    }
+
     /// Validates structural invariants of the puzzle definition.
     pub fn validate(&self) -> Result<(), String> {
         if self.width == 0 || self.height == 0 {
@@ -234,6 +243,20 @@ pub enum PlayerCell {
     Note,
 }
 
+/// The border between a house and one orthogonally adjacent non-house cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HouseSide {
+    pub house: Coord,
+    pub cell: Coord,
+}
+
+impl HouseSide {
+    pub const fn new(house: Coord, cell: Coord) -> Self {
+        Self { house, cell }
+    }
+}
+
 /// Complete mutable solving state for a puzzle board.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -244,6 +267,10 @@ pub struct BoardState {
     pub links: BTreeMap<Coord, Coord>,
     pub crossed_rows: Vec<bool>,
     pub crossed_cols: Vec<bool>,
+    /// Player-blocked house sides: the house's tank is known not to be in that cell.
+    /// The cell itself may still hold a tank belonging to a different house.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub blocked_sides: BTreeSet<HouseSide>,
 }
 
 impl BoardState {
@@ -254,6 +281,7 @@ impl BoardState {
             links: BTreeMap::new(),
             crossed_rows: vec![false; puzzle.height],
             crossed_cols: vec![false; puzzle.width],
+            blocked_sides: BTreeSet::new(),
         }
     }
 
@@ -278,11 +306,47 @@ impl BoardState {
                 || !puzzle.is_house(house)
                 || !tank.is_ortho_adjacent(house)
                 || !linked_houses.insert(house)
+                || self.is_side_blocked(house, tank)
             {
                 return Err("Invalid or conflicting tank-to-house link".to_string());
             }
         }
+        if self
+            .blocked_sides
+            .iter()
+            .any(|side| !puzzle.is_house_side(side.house, side.cell))
+        {
+            return Err("Blocked side is not between a house and its neighbor".to_string());
+        }
         Ok(())
+    }
+
+    /// Returns true if the player blocked the side of `house` facing `cell`.
+    pub fn is_side_blocked(&self, house: Coord, cell: Coord) -> bool {
+        self.blocked_sides.contains(&HouseSide::new(house, cell))
+    }
+
+    /// Blocks or unblocks the side of `house` facing `cell`. Blocking removes a link
+    /// between them. Ignores pairs that are not a house and an adjacent non-house cell.
+    pub fn set_side_blocked(
+        &mut self,
+        puzzle: &PuzzleDef,
+        house: Coord,
+        cell: Coord,
+        blocked: bool,
+    ) {
+        if !puzzle.is_house_side(house, cell) {
+            return;
+        }
+        let side = HouseSide::new(house, cell);
+        if blocked {
+            self.blocked_sides.insert(side);
+            if self.links.get(&cell) == Some(&house) {
+                self.links.remove(&cell);
+            }
+        } else {
+            self.blocked_sides.remove(&side);
+        }
     }
 
     /// Reads the player mark at `c` (houses always report `PlayerCell::Empty`).
@@ -306,6 +370,7 @@ impl BoardState {
     }
 
     /// Sets or removes the explicit link from `tank` to `house`.
+    /// Linking across a blocked side unblocks it, since the latest player choice wins.
     pub fn set_link(&mut self, puzzle: &PuzzleDef, tank: Coord, house: Option<Coord>) {
         match house {
             Some(h)
@@ -317,6 +382,7 @@ impl BoardState {
                 self.links
                     .retain(|&t, &mut existing_h| t == tank || existing_h != h);
                 self.links.insert(tank, h);
+                self.blocked_sides.remove(&HouseSide::new(h, tank));
             }
             _ => {
                 self.links.remove(&tank);
@@ -435,8 +501,62 @@ mod tests {
         board.set_link(&p, Coord::new(0, 0), Some(Coord::new(0, 1)));
 
         let json = serde_json::to_string(&board).expect("BoardState must serialize to JSON");
+        assert!(!json.contains("blocked_sides"));
         let parsed: BoardState =
             serde_json::from_str(&json).expect("BoardState must deserialize from JSON");
         assert_eq!(board, parsed);
+
+        board.set_side_blocked(&p, Coord::new(1, 3), Coord::new(0, 3), true);
+        let json = serde_json::to_string(&board).unwrap();
+        let parsed: BoardState = serde_json::from_str(&json).unwrap();
+        assert_eq!(board, parsed);
+        parsed.validate(&p).unwrap();
+    }
+
+    #[test]
+    fn blocked_sides_only_between_house_and_free_neighbor() {
+        let p = sample_puzzle();
+        let mut board = BoardState::new(&p);
+        let house = Coord::new(0, 1);
+
+        board.set_side_blocked(&p, house, Coord::new(0, 0), true);
+        assert!(board.is_side_blocked(house, Coord::new(0, 0)));
+        // Not adjacent, not a house, and out of bounds are all ignored.
+        board.set_side_blocked(&p, house, Coord::new(1, 0), true);
+        board.set_side_blocked(&p, Coord::new(0, 0), house, true);
+        board.set_side_blocked(&p, Coord::new(3, 1), Coord::new(4, 1), true);
+        assert_eq!(board.blocked_sides.len(), 1);
+        board.validate(&p).unwrap();
+
+        board.set_side_blocked(&p, house, Coord::new(0, 0), false);
+        assert!(board.blocked_sides.is_empty());
+
+        board
+            .blocked_sides
+            .insert(HouseSide::new(house, Coord::new(2, 2)));
+        assert!(board.validate(&p).is_err());
+    }
+
+    #[test]
+    fn blocking_a_linked_side_unlinks_and_linking_unblocks() {
+        let p = sample_puzzle();
+        let mut board = BoardState::new(&p);
+        let tank = Coord::new(0, 0);
+        let house = Coord::new(0, 1);
+        board.set_cell(&p, tank, PlayerCell::Tank);
+        board.set_link(&p, tank, Some(house));
+
+        board.set_side_blocked(&p, house, tank, true);
+        assert_eq!(board.tank_linked_house(tank), None);
+        assert_eq!(board.get(&p, tank), PlayerCell::Tank);
+        board.validate(&p).unwrap();
+
+        board.set_link(&p, tank, Some(house));
+        assert!(!board.is_side_blocked(house, tank));
+        assert_eq!(board.tank_linked_house(tank), Some(house));
+
+        // A link across a blocked side is a corrupt state.
+        board.blocked_sides.insert(HouseSide::new(house, tank));
+        assert!(board.validate(&p).is_err());
     }
 }
