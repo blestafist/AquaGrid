@@ -42,7 +42,7 @@ Every generated puzzle must have one solution and be solvable by deduction. If t
 
 ## Where progress is stored
 
-Your collection, undo/redo history, checkpoints, and branches live in **IndexedDB** for the current browser profile and site address. Clearing that site's data deletes them. Download a JSON backup before clearing site data or moving to a different browser. Solving still requires the server: it receives the current workspace for the duration of a request to apply the Rust rules or run the solver, but does not keep a private workspace between requests.
+Your collection, undo/redo history, checkpoints, and branches live in **IndexedDB** for the current browser profile and site address. Clearing that site's data deletes them. Download a JSON backup before clearing site data or moving to a different browser. Once the page loads, board moves, auto-X, and stepping through the current branch's history run in the browser using the same Rust rules compiled to WebAssembly. Opening the page, managing branches/checkpoints, and using the catalog, editor or solver still require the server. These operations can send the current workspace, but the server does not keep private workspaces between requests.
 
 The `aquagrid_data` Docker volume (`/data`) stores the public catalog (`aquagrid_presets.json`) only on new installs. Upgrading does not overwrite or delete the old `aquagrid_state.json`; public definitions from that file can populate the catalog, but private progress is not automatically moved to IndexedDB. To keep existing progress, download each puzzle's game JSON from the previous release before upgrading and import it in the new browser UI. Keep the old volume as a backup if you need the full legacy timelines.
 

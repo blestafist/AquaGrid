@@ -1,13 +1,5 @@
-mod generator;
-mod history;
-mod io;
-mod model;
-mod rules;
-mod server;
-mod solver;
-
-use crate::io::PresetStore;
-use crate::server::build_router;
+use aquagrid::io::PresetStore;
+use aquagrid::server::build_router;
 use std::path::PathBuf;
 
 #[tokio::main]

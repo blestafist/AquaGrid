@@ -1,15 +1,16 @@
 use crate::generator::{generate_puzzle, GenerateConfig};
 use crate::history::{BoardAction, PuzzleSession};
 use crate::io::{
-    builtin_puzzles, export_game_json, export_puzzle_json, is_saved_game_json, llm_prompt_template,
-    parse_game_json, parse_puzzle_json, PresetCatalog, PresetStore, WorkspaceState,
+    builtin_puzzles, export_game_json, export_puzzle_json, is_saved_game_json, parse_game_json,
+    parse_puzzle_json, PresetCatalog, PresetStore, WorkspaceState,
 };
-use crate::model::{BoardState, Coord, PuzzleDef};
-use crate::rules::{analyze_conflicts, is_solved, ConflictReport};
+use crate::model::{Coord, PuzzleDef};
+use crate::play::{self, JumpStepReq, ModesReq, MAX_WORKSPACE_BYTES, WORKSPACE_SIZE_ERROR};
 use crate::solver::{
     compute_hint, solve_from_board, solve_puzzle, verify_board, DeductionStats, Difficulty,
     HintResult, SolveResult, VerifyReport,
 };
+use crate::view::{PresetSummary, SessionView};
 use axum::body::{to_bytes, Body};
 use axum::extract::{rejection::JsonRejection, DefaultBodyLimit, Path, Request, State};
 use axum::http::{header, Method, StatusCode, Uri};
@@ -18,6 +19,7 @@ use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router, ServiceExt};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 const INDEX_HTML: &str = include_str!("../../web/index.html");
@@ -26,7 +28,6 @@ const APP_JS: &str = include_str!("../../web/app.js");
 const I18N_JS: &str = include_str!("../../web/i18n.js");
 const STORAGE_JS: &str = include_str!("../../web/storage.js");
 const MAX_REQUEST_BYTES: usize = 32 * 1024 * 1024;
-const MAX_WORKSPACE_BYTES: usize = 28 * 1024 * 1024;
 
 struct SharedPresets {
     store: PresetStore,
@@ -72,25 +73,10 @@ struct AppRuntime {
 }
 
 impl AppRuntime {
-    fn active_session(ws: &WorkspaceState) -> &PuzzleSession {
-        ws.sessions
-            .iter()
-            .find(|s| s.id == ws.active_session_id)
-            .unwrap_or(&ws.sessions[0])
-    }
-
-    fn active_session_mut(ws: &mut WorkspaceState) -> &mut PuzzleSession {
-        let active_id = ws.active_session_id.clone();
-        if let Some(pos) = ws.sessions.iter().position(|s| s.id == active_id) {
-            &mut ws.sessions[pos]
-        } else {
-            &mut ws.sessions[0]
-        }
-    }
-
     fn build_view(&self) -> Result<SessionView, ApiError> {
         let builtin_ids: BTreeSet<String> = builtin_puzzles().into_iter().map(|p| p.id).collect();
-        let shared_presets: Vec<PresetSummary> = self
+        let mut view = SessionView::new(&self.workspace, &self.workspace_id);
+        view.shared_presets = self
             .presets
             .lock()?
             .shared_presets
@@ -105,116 +91,7 @@ impl AppRuntime {
             })
             .collect();
 
-        let ws = &self.workspace;
-
-        let sessions = ws
-            .sessions
-            .iter()
-            .map(|s| {
-                let board = s.current_board();
-                SessionSummary {
-                    id: s.id.clone(),
-                    title: s.puzzle.title.clone(),
-                    width: s.puzzle.width,
-                    height: s.puzzle.height,
-                    is_solved: is_solved(&s.puzzle, board),
-                    tanks_placed: board.all_tanks(&s.puzzle).len(),
-                    total_houses: s.puzzle.houses.len(),
-                }
-            })
-            .collect();
-
-        let active = Self::active_session(ws);
-        let board = active.current_board();
-        let conflicts = analyze_conflicts(&active.puzzle, board);
-        let solved = is_solved(&active.puzzle, board);
-
-        let row_tank_counts = (0..active.puzzle.height)
-            .map(|r| board.tanks_in_row(&active.puzzle, r))
-            .collect();
-        let col_tank_counts = (0..active.puzzle.width)
-            .map(|c| board.tanks_in_col(&active.puzzle, c))
-            .collect();
-
-        let branches = active
-            .branches
-            .iter()
-            .map(|b| BranchSummary {
-                id: b.id.clone(),
-                name: b.name.clone(),
-                parent_branch_id: b.parent_branch_id.clone(),
-                parent_step_index: b.parent_step_index,
-                cursor: b.cursor,
-                total_steps: b.timeline.len(),
-                archived: b.archived,
-                steps: b
-                    .timeline
-                    .iter()
-                    .enumerate()
-                    .map(|(idx, entry)| StepSummary {
-                        index: idx,
-                        description: entry.description.clone(),
-                        tanks_count: entry.board.all_tanks(&active.puzzle).len(),
-                        merged_from: entry
-                            .merges
-                            .iter()
-                            .map(|merge| merge.source_id.clone())
-                            .collect(),
-                    })
-                    .collect(),
-            })
-            .collect();
-
-        let checkpoints = active
-            .checkpoints
-            .iter()
-            .map(|cp| CheckpointSummary {
-                id: cp.id.clone(),
-                name: cp.name.clone(),
-                branch_id: cp.branch_id.clone(),
-                step_index: cp.step_index,
-                note: cp.note.clone(),
-                tanks_count: cp.board.all_tanks(&active.puzzle).len(),
-            })
-            .collect();
-
-        let active_branch = active.active_branch();
-
-        Ok(SessionView {
-            workspace_id: self.workspace_id.clone(),
-            available_workspaces: vec![WorkspaceSummary {
-                id: self.workspace_id.clone(),
-                active_title: active.puzzle.title.clone(),
-                tanks_placed: board.all_tanks(&active.puzzle).len(),
-                total_houses: active.puzzle.houses.len(),
-                sessions_count: ws.sessions.len(),
-            }],
-            shared_presets,
-            sessions,
-            active_session_id: active.id.clone(),
-            puzzle: PuzzleView {
-                id: active.puzzle.id.clone(),
-                title: active.puzzle.title.clone(),
-                width: active.puzzle.width,
-                height: active.puzzle.height,
-                col_clues: active.puzzle.col_clues.clone(),
-                row_clues: active.puzzle.row_clues.clone(),
-                houses: active.puzzle.houses.iter().copied().collect(),
-            },
-            board: board.clone(),
-            lazy_mode: active.lazy_mode,
-            conflict_mode: active.conflict_mode,
-            conflicts,
-            is_solved: solved,
-            row_tank_counts,
-            col_tank_counts,
-            branches,
-            active_branch_id: active.active_branch_id.clone(),
-            can_undo: active_branch.can_undo(),
-            can_redo: active_branch.can_redo(),
-            checkpoints,
-            llm_prompt: llm_prompt_template().to_string(),
-        })
+        Ok(view)
     }
 }
 
@@ -240,101 +117,6 @@ impl IntoResponse for ApiError {
     }
 }
 
-#[derive(Debug, Serialize)]
-pub struct WorkspaceSummary {
-    pub id: String,
-    pub active_title: String,
-    pub tanks_placed: usize,
-    pub total_houses: usize,
-    pub sessions_count: usize,
-}
-
-#[derive(Debug, Serialize)]
-pub struct PresetSummary {
-    pub id: String,
-    pub title: String,
-    pub width: usize,
-    pub height: usize,
-    pub houses_count: usize,
-    pub is_builtin: bool,
-}
-
-#[derive(Debug, Serialize)]
-pub struct SessionSummary {
-    pub id: String,
-    pub title: String,
-    pub width: usize,
-    pub height: usize,
-    pub is_solved: bool,
-    pub tanks_placed: usize,
-    pub total_houses: usize,
-}
-
-#[derive(Debug, Serialize)]
-pub struct PuzzleView {
-    pub id: String,
-    pub title: String,
-    pub width: usize,
-    pub height: usize,
-    pub col_clues: Vec<usize>,
-    pub row_clues: Vec<usize>,
-    pub houses: Vec<Coord>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct StepSummary {
-    pub index: usize,
-    pub description: String,
-    pub tanks_count: usize,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub merged_from: Vec<String>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct BranchSummary {
-    pub id: String,
-    pub name: String,
-    pub parent_branch_id: Option<String>,
-    pub parent_step_index: Option<usize>,
-    pub cursor: usize,
-    pub total_steps: usize,
-    pub archived: bool,
-    pub steps: Vec<StepSummary>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct CheckpointSummary {
-    pub id: String,
-    pub name: String,
-    pub branch_id: String,
-    pub step_index: usize,
-    pub note: String,
-    pub tanks_count: usize,
-}
-
-#[derive(Debug, Serialize)]
-pub struct SessionView {
-    pub workspace_id: String,
-    pub available_workspaces: Vec<WorkspaceSummary>,
-    pub shared_presets: Vec<PresetSummary>,
-    pub sessions: Vec<SessionSummary>,
-    pub active_session_id: String,
-    pub puzzle: PuzzleView,
-    pub board: BoardState,
-    pub lazy_mode: bool,
-    pub conflict_mode: bool,
-    pub conflicts: ConflictReport,
-    pub is_solved: bool,
-    pub row_tank_counts: Vec<usize>,
-    pub col_tank_counts: Vec<usize>,
-    pub branches: Vec<BranchSummary>,
-    pub active_branch_id: String,
-    pub can_undo: bool,
-    pub can_redo: bool,
-    pub checkpoints: Vec<CheckpointSummary>,
-    pub llm_prompt: String,
-}
-
 #[derive(Debug, Deserialize)]
 struct SelectSessionReq {
     session_id: String,
@@ -345,17 +127,6 @@ struct StartPresetReq {
     preset_id: String,
     #[serde(default)]
     fresh: bool,
-}
-
-#[derive(Debug, Deserialize)]
-struct JumpStepReq {
-    step_index: usize,
-}
-
-#[derive(Debug, Deserialize)]
-struct ModesReq {
-    lazy_mode: Option<bool>,
-    conflict_mode: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -511,6 +282,14 @@ pub fn build_router(store: PresetStore) -> Result<Router, String> {
         .route("/app.js", get(|| async { serve_js(APP_JS) }))
         .route("/i18n.js", get(|| async { serve_js(I18N_JS) }))
         .route("/storage.js", get(|| async { serve_js(STORAGE_JS) }))
+        .route(
+            "/play.js",
+            get(|| serve_wasm_asset("play.js", "application/javascript")),
+        )
+        .route(
+            "/play_bg.wasm",
+            get(|| serve_wasm_asset("play_bg.wasm", "application/wasm")),
+        )
         .route("/api/local", post(local_api))
         .route("/api/presets/{id}", get(export_shared_preset))
         .layer(DefaultBodyLimit::max(MAX_REQUEST_BYTES))
@@ -631,7 +410,7 @@ async fn run_local(server: ServerState, req: LocalReq) -> Result<Response, ApiEr
     if workspace.len() > MAX_WORKSPACE_BYTES {
         return Err(ApiError(
             StatusCode::PAYLOAD_TOO_LARGE,
-            "Workspace exceeds the size limit; delete an unused puzzle or branch".to_string(),
+            WORKSPACE_SIZE_ERROR.to_string(),
         ));
     }
     // Both fragments are already serialized JSON; don't deserialize either again.
@@ -664,6 +443,22 @@ async fn serve_css() -> Response {
         STYLES_CSS,
     )
         .into_response()
+}
+
+async fn serve_wasm_asset(file: &str, mime: &'static str) -> Response {
+    let dir =
+        std::env::var_os("AQUAGRID_WASM_DIR").map_or_else(|| PathBuf::from("web"), PathBuf::from);
+    match tokio::fs::read(dir.join(file)).await {
+        Ok(bytes) => (
+            [
+                (header::CONTENT_TYPE, mime),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 fn serve_js(script: &'static str) -> Response {
@@ -777,7 +572,7 @@ async fn publish_active_preset(
     Extension(state): Extension<RequestState>,
 ) -> Result<Json<SessionView>, ApiError> {
     let guard = lock_state(&state)?;
-    let puzzle = &AppRuntime::active_session(&guard.workspace).puzzle;
+    let puzzle = &guard.workspace.active_session().puzzle;
     guard.presets.publish(puzzle)?;
     Ok(Json(guard.build_view()?))
 }
@@ -813,13 +608,8 @@ async fn apply_action(
     Json(action): Json<BoardAction>,
 ) -> Result<Json<SessionView>, ApiError> {
     let mut guard = lock_state(&state)?;
-    let session = AppRuntime::active_session_mut(&mut guard.workspace);
-    if let BoardAction::ApplySnapshot { board, .. } = &action {
-        board
-            .validate(&session.puzzle)
-            .map_err(ApiError::bad_request)?;
-    }
-    session.apply_action(action);
+    play::apply_action(guard.workspace.active_session_mut(), action)
+        .map_err(ApiError::bad_request)?;
     Ok(Json(guard.build_view()?))
 }
 
@@ -827,7 +617,7 @@ async fn undo_move(
     Extension(state): Extension<RequestState>,
 ) -> Result<Json<SessionView>, ApiError> {
     let mut guard = lock_state(&state)?;
-    AppRuntime::active_session_mut(&mut guard.workspace).undo();
+    guard.workspace.active_session_mut().undo();
     Ok(Json(guard.build_view()?))
 }
 
@@ -835,7 +625,7 @@ async fn redo_move(
     Extension(state): Extension<RequestState>,
 ) -> Result<Json<SessionView>, ApiError> {
     let mut guard = lock_state(&state)?;
-    AppRuntime::active_session_mut(&mut guard.workspace).redo();
+    guard.workspace.active_session_mut().redo();
     Ok(Json(guard.build_view()?))
 }
 
@@ -844,7 +634,9 @@ async fn jump_step(
     Json(req): Json<JumpStepReq>,
 ) -> Result<Json<SessionView>, ApiError> {
     let mut guard = lock_state(&state)?;
-    AppRuntime::active_session_mut(&mut guard.workspace)
+    guard
+        .workspace
+        .active_session_mut()
         .jump_to_step(req.step_index)
         .map_err(ApiError::bad_request)?;
     Ok(Json(guard.build_view()?))
@@ -855,13 +647,7 @@ async fn update_modes(
     Json(req): Json<ModesReq>,
 ) -> Result<Json<SessionView>, ApiError> {
     let mut guard = lock_state(&state)?;
-    let session = AppRuntime::active_session_mut(&mut guard.workspace);
-    if let Some(lazy) = req.lazy_mode {
-        session.set_lazy_mode(lazy);
-    }
-    if let Some(conflict) = req.conflict_mode {
-        session.conflict_mode = conflict;
-    }
+    play::update_modes(guard.workspace.active_session_mut(), req);
     Ok(Json(guard.build_view()?))
 }
 
@@ -870,7 +656,9 @@ async fn fork_branch(
     Json(req): Json<ForkBranchReq>,
 ) -> Result<Json<SessionView>, ApiError> {
     let mut guard = lock_state(&state)?;
-    AppRuntime::active_session_mut(&mut guard.workspace)
+    guard
+        .workspace
+        .active_session_mut()
         .fork_branch(req.name, req.from_branch_id.as_deref(), req.from_step)
         .map_err(ApiError::bad_request)?;
     Ok(Json(guard.build_view()?))
@@ -881,7 +669,9 @@ async fn switch_branch(
     Json(req): Json<SwitchBranchReq>,
 ) -> Result<Json<SessionView>, ApiError> {
     let mut guard = lock_state(&state)?;
-    AppRuntime::active_session_mut(&mut guard.workspace)
+    guard
+        .workspace
+        .active_session_mut()
         .switch_branch(&req.branch_id)
         .map_err(|e| ApiError(StatusCode::NOT_FOUND, e))?;
     Ok(Json(guard.build_view()?))
@@ -892,7 +682,7 @@ async fn merge_branch(
     Json(req): Json<SwitchBranchReq>,
 ) -> Result<Json<SessionView>, ApiError> {
     let mut guard = lock_state(&state)?;
-    let session = AppRuntime::active_session_mut(&mut guard.workspace);
+    let session = guard.workspace.active_session_mut();
     if !session
         .merge_into_main(&req.branch_id)
         .map_err(|error| ApiError(StatusCode::CONFLICT, error))?
@@ -909,7 +699,9 @@ async fn delete_branch(
     Path(id): Path<String>,
 ) -> Result<Json<SessionView>, ApiError> {
     let mut guard = lock_state(&state)?;
-    AppRuntime::active_session_mut(&mut guard.workspace)
+    guard
+        .workspace
+        .active_session_mut()
         .delete_branch(&id)
         .map_err(ApiError::bad_request)?;
     Ok(Json(guard.build_view()?))
@@ -920,7 +712,9 @@ async fn archive_branch(
     Json(req): Json<ArchiveBranchReq>,
 ) -> Result<Json<SessionView>, ApiError> {
     let mut guard = lock_state(&state)?;
-    AppRuntime::active_session_mut(&mut guard.workspace)
+    guard
+        .workspace
+        .active_session_mut()
         .set_branch_archived(&req.branch_id, req.archived)
         .map_err(ApiError::bad_request)?;
     Ok(Json(guard.build_view()?))
@@ -931,7 +725,9 @@ async fn reset_branch(
     Json(req): Json<ResetBranchReq>,
 ) -> Result<Json<SessionView>, ApiError> {
     let mut guard = lock_state(&state)?;
-    AppRuntime::active_session_mut(&mut guard.workspace)
+    guard
+        .workspace
+        .active_session_mut()
         .reset_branch_to_step(&req.branch_id, req.step_index)
         .map_err(ApiError::bad_request)?;
     Ok(Json(guard.build_view()?))
@@ -942,7 +738,10 @@ async fn create_checkpoint(
     Json(req): Json<CreateCheckpointReq>,
 ) -> Result<Json<SessionView>, ApiError> {
     let mut guard = lock_state(&state)?;
-    AppRuntime::active_session_mut(&mut guard.workspace).create_checkpoint(req.name, req.note);
+    guard
+        .workspace
+        .active_session_mut()
+        .create_checkpoint(req.name, req.note);
     Ok(Json(guard.build_view()?))
 }
 
@@ -952,7 +751,9 @@ async fn restore_checkpoint(
     Json(req): Json<RestoreCheckpointReq>,
 ) -> Result<Json<SessionView>, ApiError> {
     let mut guard = lock_state(&state)?;
-    AppRuntime::active_session_mut(&mut guard.workspace)
+    guard
+        .workspace
+        .active_session_mut()
         .restore_checkpoint(&id, req.as_new_branch, req.branch_name)
         .map_err(|e| ApiError(StatusCode::NOT_FOUND, e))?;
     Ok(Json(guard.build_view()?))
@@ -963,7 +764,9 @@ async fn reset_checkpoint(
     Path(id): Path<String>,
 ) -> Result<Json<SessionView>, ApiError> {
     let mut guard = lock_state(&state)?;
-    AppRuntime::active_session_mut(&mut guard.workspace)
+    guard
+        .workspace
+        .active_session_mut()
         .reset_to_checkpoint(&id)
         .map_err(|e| ApiError(StatusCode::NOT_FOUND, e))?;
     Ok(Json(guard.build_view()?))
@@ -974,7 +777,9 @@ async fn delete_checkpoint(
     Path(id): Path<String>,
 ) -> Result<Json<SessionView>, ApiError> {
     let mut guard = lock_state(&state)?;
-    AppRuntime::active_session_mut(&mut guard.workspace)
+    guard
+        .workspace
+        .active_session_mut()
         .delete_checkpoint(&id)
         .map_err(|e| ApiError(StatusCode::NOT_FOUND, e))?;
     Ok(Json(guard.build_view()?))
@@ -984,7 +789,7 @@ async fn verify_current_board(
     Extension(state): Extension<RequestState>,
 ) -> Result<Json<VerifyReport>, ApiError> {
     let guard = lock_state(&state)?;
-    let active = AppRuntime::active_session(&guard.workspace);
+    let active = guard.workspace.active_session();
     Ok(Json(verify_board(&active.puzzle, active.current_board())))
 }
 
@@ -992,7 +797,7 @@ async fn hint_current_board(
     Extension(state): Extension<RequestState>,
 ) -> Result<Json<HintResult>, ApiError> {
     let guard = lock_state(&state)?;
-    let active = AppRuntime::active_session(&guard.workspace);
+    let active = guard.workspace.active_session();
     Ok(Json(compute_hint(&active.puzzle, active.current_board())))
 }
 
@@ -1001,7 +806,7 @@ async fn solve_current_board(
     Json(req): Json<SolveReq>,
 ) -> Result<Json<SolveApiResp>, ApiError> {
     let mut guard = lock_state(&state)?;
-    let active = AppRuntime::active_session_mut(&mut guard.workspace);
+    let active = guard.workspace.active_session_mut();
 
     let solve_res = if req.from_blank {
         solve_puzzle(&active.puzzle, 2)
@@ -1158,7 +963,7 @@ async fn export_active_puzzle(
     Extension(state): Extension<RequestState>,
 ) -> Result<Json<ExportApiResp>, ApiError> {
     let guard = lock_state(&state)?;
-    let puzzle = &AppRuntime::active_session(&guard.workspace).puzzle;
+    let puzzle = &guard.workspace.active_session().puzzle;
     Ok(Json(blank_puzzle_file(puzzle)))
 }
 
@@ -1166,7 +971,7 @@ async fn export_active_game(
     Extension(state): Extension<RequestState>,
 ) -> Result<Json<ExportApiResp>, ApiError> {
     let guard = lock_state(&state)?;
-    let session = AppRuntime::active_session(&guard.workspace);
+    let session = guard.workspace.active_session();
     let json = export_game_json(session);
     let filename = format!(
         "{}-save.aquagrid.json",

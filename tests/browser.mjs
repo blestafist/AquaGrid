@@ -21,6 +21,14 @@ try {
   const cellBox = await page.locator(".grid-cell[data-position='0,0']").boundingBox();
   assert.ok(cellBox.width >= 54, `Expected larger cozy grid cells on desktop, got ${cellBox.width}px`);
 
+  // An open board remains playable without any API requests.
+  const offlineRequests = [];
+  const recordRequest = (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/")) offlineRequests.push(request.url());
+  };
+  page.on("request", recordRequest);
+  await context.setOffline(true);
+
   // Block a house side by clicking its edge, then with Shift+Arrow; both are undoable
   const house = page.locator(".grid-cell[data-position='0,1']");
   const blockedSides = page.locator(".side-handle.blocked");
@@ -36,6 +44,31 @@ try {
   await page.waitForFunction(() => document.querySelectorAll(".side-handle.blocked").length === 1);
   for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Undo", exact: true }).click();
   await blockedSides.first().waitFor({ state: "detached" });
+
+  const tankCell = page.locator(".grid-cell[data-position='0,0']");
+  const placedTank = tankCell.and(page.locator(".tank-cell"));
+  await page.locator("#toggleLazy").check();
+  await page.locator(".grid-cell[data-position='1,0'].excluded-cell").waitFor();
+  const neighbor = page.locator(".grid-cell[data-position='0,2']");
+  assert.ok(!(await neighbor.getAttribute("class")).includes("excluded-cell"));
+  await tankCell.click();
+  await placedTank.waitFor();
+  await neighbor.and(page.locator(".excluded-cell")).waitFor();
+  await page.locator("#linkOverlay line").waitFor({ state: "attached" });
+  await page.locator("#btnUndo").click();
+  await placedTank.waitFor({ state: "detached" });
+  await page.locator("#btnRedo").click();
+  await placedTank.waitFor();
+  assert.deepEqual(offlineRequests, []);
+  page.off("request", recordRequest);
+  await context.setOffline(false);
+  await page.reload();
+  await placedTank.waitFor();
+  await page.locator("#btnUndo").click();
+  await placedTank.waitFor({ state: "detached" });
+  await page.locator("#btnUndo").click();
+  await neighbor.and(page.locator(".excluded-cell")).waitFor({ state: "detached" });
+  await page.locator("#toggleLazy").uncheck();
 
   await mkdir("browser-captures", { recursive: true });
   await page.screenshot({ path: "browser-captures/desktop.png", fullPage: true });
@@ -176,6 +209,14 @@ try {
   await mobile.goto(origin);
   await mobile.locator(".grid-cell").first().waitFor();
   assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  const mobileCell = mobile.locator(".grid-cell[data-position='0,0']");
+  const mobileTank = mobileCell.and(mobile.locator(".tank-cell"));
+  await phone.setOffline(true);
+  await mobileCell.tap();
+  await mobileTank.waitFor();
+  await mobile.locator("#btnUndo").tap();
+  await mobileTank.waitFor({ state: "detached" });
+  await phone.setOffline(false);
   await mobile.screenshot({ path: "browser-captures/mobile.png", fullPage: true });
   await mobile.locator("#btnOpenGenerator").tap();
   const mobileGenerator = mobile.locator("#modalGenerator");

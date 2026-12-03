@@ -3,6 +3,8 @@
 
   const { t, apply: applyLanguage } = window.aquaI18n;
   const storage = window.aquaStorage;
+  const localPlayPaths = new Set(["/api/action", "/api/undo", "/api/redo", "/api/jump", "/api/modes"]);
+  let play;
   let localProgress = null;
   let requestQueue = Promise.resolve();
 
@@ -141,7 +143,13 @@
     return pending;
   }
 
-  async function requestLocal(progress, path, { method = "GET", body } = {}) {
+  async function saveProgress(progress, workspace) {
+    await storage.save(progress.id, workspace, progress.revision);
+    progress.snapshot = workspace;
+    progress.revision++;
+  }
+
+  async function requestServer(progress, path, { method = "GET", body } = {}) {
     const { data, workspace } = await readResponse(await fetch("/api/local", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -155,20 +163,30 @@
       cache: "no-store",
     }));
     const view = data?.view || data;
-    if (workspace != null && (progress.snapshot == null || (method !== "GET" && view?.puzzle && Array.isArray(view.sessions)))) {
-      await storage.save(progress.id, workspace, progress.revision);
-      progress.snapshot = workspace;
-      progress.revision++;
+    const hasView = view?.puzzle && Array.isArray(view.sessions);
+    if (workspace != null && (progress.snapshot == null || (method !== "GET" && hasView))) {
+      await saveProgress(progress, workspace);
     }
-    if (view?.puzzle && Array.isArray(view.sessions)) view.workspace_id = progress.id;
+    if (hasView) {
+      view.workspace_id = progress.id;
+      progress.sharedPresets = view.shared_presets;
+    }
     return data;
   }
 
   function api(path, options = {}) {
     const id = getWorkspaceId();
-    return enqueue(() => {
-      if (!localProgress || localProgress.id !== id) throw new Error(t("Open a workspace before continuing."));
-      return requestLocal(localProgress, path, options);
+    return enqueue(async () => {
+      const progress = localProgress;
+      if (!progress || progress.id !== id) throw new Error(t("Open a workspace before continuing."));
+      if (options.method !== "POST" || !localPlayPaths.has(path)) {
+        return requestServer(progress, path, options);
+      }
+      // shortcut: the engine takes a full snapshot; revisit if long histories slow local moves.
+      const { data: view, workspace } = JSON.parse(play(path, options.body ?? "null", id, JSON.stringify(progress.snapshot)));
+      await saveProgress(progress, workspace);
+      view.shared_presets = progress.sharedPresets;
+      return view;
     });
   }
 
@@ -176,7 +194,13 @@
     return enqueue(async () => {
       const saved = await storage.get(id);
       const progress = { id, snapshot: saved?.snapshot ?? null, revision: saved?.revision ?? 0 };
-      const view = await requestLocal(progress, "/api/state");
+      const [view] = await Promise.all([
+        requestServer(progress, "/api/state"),
+        import("/play.js").then(async (engine) => {
+          await engine.default();
+          play = engine.play;
+        }),
+      ]);
       localStorage.setItem("aquagrid_workspace_id", id);
       localProgress = progress;
       applyView(view);
