@@ -21,6 +21,22 @@ try {
   const cellBox = await page.locator(".grid-cell[data-position='0,0']").boundingBox();
   assert.ok(cellBox.width >= 54, `Expected larger cozy grid cells on desktop, got ${cellBox.width}px`);
 
+  // Block a house side by clicking its edge, then with Shift+Arrow; both are undoable
+  const house = page.locator(".grid-cell[data-position='0,1']");
+  const blockedSides = page.locator(".side-handle.blocked");
+  await house.hover();
+  await house.locator(".side-handle.side-right").click();
+  await blockedSides.first().waitFor();
+  assert.equal(await blockedSides.count(), 1);
+  assert.match(await house.getAttribute("aria-label"), /Blocked sides: Right/);
+  await page.locator(".grid-cell[data-position='0,1']").focus();
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.waitForFunction(() => document.querySelectorAll(".side-handle.blocked").length === 2);
+  await page.locator(".grid-cell[data-position='0,1'] .side-handle.side-right").click();
+  await page.waitForFunction(() => document.querySelectorAll(".side-handle.blocked").length === 1);
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await blockedSides.first().waitFor({ state: "detached" });
+
   await mkdir("browser-captures", { recursive: true });
   await page.screenshot({ path: "browser-captures/desktop.png", fullPage: true });
 
