@@ -74,6 +74,12 @@ pub enum BoardAction {
         tank: Coord,
         house: Option<Coord>,
     },
+    /// Blocks or unblocks the side of `house` facing the adjacent `cell`.
+    SetSideBlocked {
+        house: Coord,
+        cell: Coord,
+        blocked: bool,
+    },
     ToggleRowCrossed {
         row: usize,
     },
@@ -324,6 +330,29 @@ impl PuzzleSession {
                     ),
                     None => format!("Unlink ({},{})", tank.row + 1, tank.col + 1),
                 }
+            }
+            BoardAction::SetSideBlocked {
+                house,
+                cell,
+                blocked,
+            } => {
+                if !puzzle.is_house_side(house, cell) {
+                    return false;
+                }
+                next.set_side_blocked(&puzzle, house, cell, blocked);
+                if lazy_mode && blocked {
+                    for ex in compute_lazy_exclusions(&puzzle, &next) {
+                        next.set_cell(&puzzle, ex, PlayerCell::Excluded);
+                    }
+                }
+                format!(
+                    "{} side ({},{}) -> ({},{})",
+                    if blocked { "Block" } else { "Unblock" },
+                    house.row + 1,
+                    house.col + 1,
+                    cell.row + 1,
+                    cell.col + 1
+                )
             }
             BoardAction::ToggleRowCrossed { row } => {
                 if row >= puzzle.height {
@@ -793,6 +822,50 @@ mod tests {
             session.current_board().get(&p, Coord::new(1, 0)),
             PlayerCell::Empty
         );
+    }
+
+    #[test]
+    fn blocked_side_is_undoable_and_feeds_lazy_mode() {
+        let p = sample_puzzle();
+        let mut session = PuzzleSession::new("s4", p.clone());
+        let house = Coord::new(0, 1);
+        let cell = Coord::new(0, 0);
+
+        // Non-adjacent, non-house, and house-to-house sides are rejected without a step.
+        for (h, c) in [
+            (house, Coord::new(1, 0)),
+            (cell, house),
+            (Coord::new(4, 4), Coord::new(4, 3)),
+        ] {
+            assert!(!session.apply_action(BoardAction::SetSideBlocked {
+                house: h,
+                cell: c,
+                blocked: true,
+            }));
+        }
+        assert_eq!(session.active_branch().timeline.len(), 1);
+
+        session.lazy_mode = true;
+        assert!(session.apply_action(BoardAction::SetSideBlocked {
+            house,
+            cell,
+            blocked: true,
+        }));
+        // (0,0) only neighbors house (0,1), so Lazy Mode now marks it X in the same step.
+        assert!(session.current_board().is_side_blocked(house, cell));
+        assert_eq!(session.current_board().get(&p, cell), PlayerCell::Excluded);
+        // Repeating the same block is a no-op.
+        assert!(!session.apply_action(BoardAction::SetSideBlocked {
+            house,
+            cell,
+            blocked: true,
+        }));
+
+        assert!(session.undo());
+        assert!(!session.current_board().is_side_blocked(house, cell));
+        assert_eq!(session.current_board().get(&p, cell), PlayerCell::Empty);
+        assert!(session.redo());
+        assert!(session.current_board().is_side_blocked(house, cell));
     }
 
     #[test]

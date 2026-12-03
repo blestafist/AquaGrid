@@ -73,6 +73,21 @@
     "Linked": ["Połączono", "Связано", "Verbunden"],
     "Conflict": ["Konflikt", "Конфликт", "Konflikt"],
     "Select to cross off": ["Kliknij, aby przekreślić", "Нажмите, чтобы зачеркнуть", "Klicken zum Durchstreichen"],
+    "Up": ["Góra", "Сверху", "Oben"],
+    "Down": ["Dół", "Снизу", "Unten"],
+    "Left": ["Lewo", "Слева", "Links"],
+    "Right": ["Prawo", "Справа", "Rechts"],
+    "Blocked sides: {sides}": ["Zablokowane strony: {sides}", "Заблокированы стороны: {sides}", "Gesperrte Seiten: {sides}"],
+    "Block this side: its tank is not here (Shift+Arrow)": [
+      "Zablokuj tę stronę: tu nie ma zbiornika tego domku (Shift+strzałka)",
+      "Заблокировать сторону: резервуара этого домика здесь нет (Shift+стрелка)",
+      "Seite sperren: Der Tank dieses Hauses ist nicht hier (Umschalt+Pfeil)",
+    ],
+    "Unblock this side (Shift+Arrow)": [
+      "Odblokuj tę stronę (Shift+strzałka)",
+      "Снять блокировку стороны (Shift+стрелка)",
+      "Seite freigeben (Umschalt+Pfeil)",
+    ],
 
     // How to play modal
     "How to play Architekt": ["Jak grać w Architekta", "Как играть в «Архитект»", "So spielst du Architekt"],
@@ -103,6 +118,11 @@
       "Narzędziem „Połącz” wybierz domek, a potem sąsiednie pole, lub przeciągnij z domku na to pole. Puste pole automatycznie zamieni się w zbiornik.",
       "Инструментом «Связь» выберите домик и соседнюю клетку или проведите от домика к клетке. В пустой клетке резервуар появится автоматически.",
       "Wähle mit „Verbinden“ ein Haus und ein Nachbarfeld oder ziehe vom Haus aus. Auf einem leeren Feld wird automatisch ein Tank gesetzt.",
+    ],
+    "Know a house's tank is not on one side? Click that edge of the house to block it, and click again to unblock. On the keyboard, focus the house and press Shift+Arrow. A blocked side only rules out that house: the cell can still hold a tank for another house.": [
+      "Wiesz, że zbiornik domku nie stoi po którejś stronie? Kliknij tę krawędź domku, aby ją zablokować, a ponownie, aby odblokować. Na klawiaturze zaznacz domek i naciśnij Shift+strzałkę. Blokada wyklucza tylko ten domek: pole nadal może mieć zbiornik innego domku.",
+      "Знаете, что резервуар домика не с этой стороны? Нажмите на этот край домика, чтобы заблокировать его, и ещё раз, чтобы снять блокировку. С клавиатуры выберите домик и нажмите Shift+стрелку. Блокировка исключает только этот домик: в клетке всё ещё может стоять резервуар другого домика.",
+      "Du weißt, dass der Tank eines Hauses nicht auf einer Seite liegt? Klicke auf diese Kante des Hauses, um sie zu sperren, und erneut, um sie freizugeben. Per Tastatur: Haus wählen und Umschalt+Pfeil drücken. Die Sperre schließt nur dieses Haus aus: Das Feld kann weiterhin den Tank eines anderen Hauses enthalten.",
     ],
     "Use arrow keys to move around the board and Enter or Space to use a tool. Press 1–5 to choose a tool, Ctrl+Z to undo, and Ctrl+Y to redo (use ⌘ on Mac).": [
       "Poruszaj się po planszy strzałkami, a Enter lub spacja używają narzędzia. Klawisze 1–5 wybierają narzędzie, Ctrl+Z cofa ruch, a Ctrl+Y go ponawia (⌘ na Macu).",
@@ -512,6 +532,16 @@
       "Конфликт: два резервуара связаны с одним домиком.",
       "Konflikt: Zwei Tanks sind mit demselben Haus verbunden.",
     ],
+    "Merge conflict: a link crosses a blocked house side.": [
+      "Konflikt: połączenie przechodzi przez zablokowaną stronę domku.",
+      "Конфликт: связь проходит через заблокированную сторону домика.",
+      "Konflikt: Eine Verbindung führt über eine gesperrte Hausseite.",
+    ],
+    "Blocked side is not between a house and its neighbor": [
+      "Zablokowana strona nie leży między domkiem a sąsiednim polem",
+      "Заблокированная сторона не находится между домиком и соседней клеткой",
+      "Gesperrte Seite liegt nicht zwischen einem Haus und seinem Nachbarfeld",
+    ],
     "Merge conflict: a link no longer has a tank.": [
       "Konflikt: połączenie nie ma już zbiornika.",
       "Конфликт: у связи больше нет резервуара.",
@@ -691,6 +721,33 @@
         `У резервуара (${m[1]},${m[2]}) нет соседнего домика`,
         `Tank (${m[1]},${m[2]}) hat kein angrenzendes Haus`,
       ],
+    ],
+    [
+      /^Tank at \((\d+),(\d+)\) faces only blocked house sides$/,
+      (m) => [
+        `Zbiornik (${m[1]},${m[2]}) styka się tylko z zablokowanymi stronami domków`,
+        `Резервуар (${m[1]},${m[2]}) примыкает только к заблокированным сторонам домиков`,
+        `Tank (${m[1]},${m[2]}) grenzt nur an gesperrte Hausseiten`,
+      ],
+    ],
+    [
+      /^Board is unsolvable from here: (\d+) wrong tank\(s\), (\d+) wrong X mark\(s\), (\d+) wrong link\(s\), (\d+) wrong blocked side\(s\)\.$/,
+      (m) => [
+        `Błąd na planszy: błędnych zbiorników: ${m[1]}, błędnych X: ${m[2]}, błędnych połączeń: ${m[3]}, błędnie zablokowanych stron: ${m[4]}.`,
+        `Ошибка на поле: неверных резервуаров: ${m[1]}, неверных X: ${m[2]}, неверных связей: ${m[3]}, неверно заблокированных сторон: ${m[4]}.`,
+        `Nicht lösbar: ${m[1]} falsche Tanks, ${m[2]} falsche X, ${m[3]} falsche Verbindungen, ${m[4]} falsch gesperrte Seiten.`,
+      ],
+    ],
+    [
+      /^(Block|Unblock) side \((\d+),(\d+)\) -> \((\d+),(\d+)\)$/,
+      (m) => {
+        const blocked = m[1] === "Block";
+        return [
+          `${blocked ? "Zablokowano" : "Odblokowano"} stronę (${m[2]},${m[3]}) → (${m[4]},${m[5]})`,
+          `${blocked ? "Сторона заблокирована" : "Блокировка снята"} (${m[2]},${m[3]}) → (${m[4]},${m[5]})`,
+          `Seite ${blocked ? "gesperrt" : "freigegeben"} (${m[2]},${m[3]}) → (${m[4]},${m[5]})`,
+        ];
+      },
     ],
     [
       /^House at \((\d+),(\d+)\) has no available cell for a tank$/,

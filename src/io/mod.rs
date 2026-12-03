@@ -203,6 +203,9 @@ pub struct CompactBoard {
     pub crossed_rows: Vec<usize>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub crossed_cols: Vec<usize>,
+    /// Blocked house sides encoded as `[house_row, house_col, cell_row, cell_col]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocked_sides: Vec<[usize; 4]>,
 }
 
 /// Compact branch snapshot inside a portable game save.
@@ -295,11 +298,18 @@ fn encode_board(puzzle: &PuzzleDef, board: &BoardState) -> CompactBoard {
         .filter_map(|(i, &v)| if v { Some(i) } else { None })
         .collect();
 
+    let blocked_sides = board
+        .blocked_sides
+        .iter()
+        .map(|side| [side.house.row, side.house.col, side.cell.row, side.cell.col])
+        .collect();
+
     CompactBoard {
         marks,
         links,
         crossed_rows,
         crossed_cols,
+        blocked_sides,
     }
 }
 
@@ -344,6 +354,19 @@ fn decode_board(puzzle: &PuzzleDef, compact: &CompactBoard) -> Result<BoardState
         }
     }
 
+    for &[hr, hc, cr, cc] in &compact.blocked_sides {
+        let (house, cell) = (Coord::new(hr, hc), Coord::new(cr, cc));
+        if !puzzle.is_house_side(house, cell) {
+            return Err(format!(
+                "Invalid blocked side between ({},{}) and ({},{}) in saved board",
+                hr + 1,
+                hc + 1,
+                cr + 1,
+                cc + 1
+            ));
+        }
+        board.set_side_blocked(puzzle, house, cell, true);
+    }
     for &[tr, tc, hr, hc] in &compact.links {
         board.set_link(puzzle, Coord::new(tr, tc), Some(Coord::new(hr, hc)));
     }
@@ -866,6 +889,11 @@ mod tests {
             mark: PlayerCell::Note,
         });
         session.apply_action(BoardAction::ToggleRowCrossed { row: 0 });
+        session.apply_action(BoardAction::SetSideBlocked {
+            house: Coord::new(3, 2),
+            cell: Coord::new(3, 3),
+            blocked: true,
+        });
         session.create_checkpoint(Some("cp-1".to_string()), None);
         session
             .fork_branch(Some("alt".to_string()), None, None)
@@ -894,6 +922,21 @@ mod tests {
             Some(Coord::new(0, 1))
         );
         assert!(restored.current_board().crossed_rows[0]);
+        assert!(restored
+            .current_board()
+            .is_side_blocked(Coord::new(3, 2), Coord::new(3, 3)));
+        assert_eq!(restored.checkpoints[0].board.blocked_sides.len(), 1);
+    }
+
+    #[test]
+    fn saved_game_rejects_invalid_blocked_side() {
+        let p = builtin_puzzles().remove(0);
+        let session = PuzzleSession::new("orig", p);
+        let mut save: serde_json::Value =
+            serde_json::from_str(&export_game_json(&session)).unwrap();
+        save["branches"][0]["board"]["blocked_sides"] = serde_json::json!([[0, 0, 1, 1]]);
+        let err = parse_game_json(&save.to_string(), "bad").unwrap_err();
+        assert!(err.contains("Invalid blocked side"));
     }
 
     #[test]

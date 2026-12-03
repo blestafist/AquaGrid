@@ -33,6 +33,10 @@ pub enum ConflictKind {
     TankWithoutHouse {
         tank: Coord,
     },
+    /// Every house next to the tank has its side facing the tank blocked.
+    TankAllSidesBlocked {
+        tank: Coord,
+    },
     InvalidLink {
         tank: Coord,
         house: Coord,
@@ -74,6 +78,15 @@ impl ConflictReport {
     }
 }
 
+/// Returns the orthogonally adjacent houses whose side facing `cell` is not blocked.
+pub fn open_adjacent_houses(puzzle: &PuzzleDef, board: &BoardState, cell: Coord) -> Vec<Coord> {
+    puzzle
+        .ortho_neighbors(cell)
+        .into_iter()
+        .filter(|&h| puzzle.is_house(h) && !board.is_side_blocked(h, cell))
+        .collect()
+}
+
 /// Returns true if `c` is a non-house `Empty`/`Note` cell not touching any placed tank.
 fn is_viable_candidate(puzzle: &PuzzleDef, board: &BoardState, c: Coord) -> bool {
     if !puzzle.in_bounds(c) || puzzle.is_house(c) {
@@ -85,11 +98,7 @@ fn is_viable_candidate(puzzle: &PuzzleDef, board: &BoardState, c: Coord) -> bool
                 .king_neighbors(c)
                 .into_iter()
                 .any(|n| board.get(puzzle, n) == PlayerCell::Tank);
-            !touches_tank
-                && puzzle
-                    .ortho_neighbors(c)
-                    .into_iter()
-                    .any(|n| puzzle.is_house(n))
+            !touches_tank && !open_adjacent_houses(puzzle, board, c).is_empty()
         }
         PlayerCell::Tank | PlayerCell::Excluded => false,
     }
@@ -215,7 +224,8 @@ pub fn analyze_conflicts(puzzle: &PuzzleDef, board: &BoardState) -> ConflictRepo
     for (&t, &h) in &board.links {
         let valid = board.get(puzzle, t) == PlayerCell::Tank
             && puzzle.is_house(h)
-            && t.is_ortho_adjacent(h);
+            && t.is_ortho_adjacent(h)
+            && !board.is_side_blocked(h, t);
         if !valid {
             report.push_cell(t);
             report
@@ -267,6 +277,16 @@ pub fn analyze_conflicts(puzzle: &PuzzleDef, board: &BoardState) -> ConflictRepo
                 t.row + 1,
                 t.col + 1
             ));
+        } else if open_adjacent_houses(puzzle, board, t).is_empty() {
+            report.push_cell(t);
+            report
+                .items
+                .push(ConflictKind::TankAllSidesBlocked { tank: t });
+            report.messages.push(format!(
+                "Tank at ({},{}) faces only blocked house sides",
+                t.row + 1,
+                t.col + 1
+            ));
         }
     }
 
@@ -277,6 +297,7 @@ pub fn analyze_conflicts(puzzle: &PuzzleDef, board: &BoardState) -> ConflictRepo
         }
         let has_possible = puzzle.ortho_neighbors(h).into_iter().any(|n| {
             !puzzle.is_house(n)
+                && !board.is_side_blocked(h, n)
                 && match board.get(puzzle, n) {
                     PlayerCell::Tank => board.tank_linked_house(n).is_none(),
                     PlayerCell::Empty | PlayerCell::Note => !puzzle
@@ -317,7 +338,11 @@ pub fn can_match_placed_tanks(puzzle: &PuzzleDef, board: &BoardState) -> bool {
 
     for t in board.all_tanks(puzzle) {
         if let Some(h) = board.tank_linked_house(t) {
-            if !puzzle.is_house(h) || !t.is_ortho_adjacent(h) || !used_houses.insert(h) {
+            if !puzzle.is_house(h)
+                || !t.is_ortho_adjacent(h)
+                || board.is_side_blocked(h, t)
+                || !used_houses.insert(h)
+            {
                 return false;
             }
         } else {
@@ -341,8 +366,7 @@ pub fn can_match_placed_tanks(puzzle: &PuzzleDef, board: &BoardState) -> bool {
     let adj: Vec<Vec<usize>> = unlinked_tanks
         .iter()
         .map(|&t| {
-            puzzle
-                .ortho_neighbors(t)
+            open_adjacent_houses(puzzle, board, t)
                 .into_iter()
                 .filter_map(|n| house_index.get(&n).copied())
                 .collect()
@@ -376,7 +400,11 @@ pub fn find_complete_matching(
 
     for &t in &tanks {
         if let Some(h) = board.tank_linked_house(t) {
-            if !puzzle.is_house(h) || !t.is_ortho_adjacent(h) || !used_houses.insert(h) {
+            if !puzzle.is_house(h)
+                || !t.is_ortho_adjacent(h)
+                || board.is_side_blocked(h, t)
+                || !used_houses.insert(h)
+            {
                 return None;
             }
             result.insert(t, h);
@@ -403,8 +431,7 @@ pub fn find_complete_matching(
     let adj: Vec<Vec<usize>> = unlinked_tanks
         .iter()
         .map(|&t| {
-            puzzle
-                .ortho_neighbors(t)
+            open_adjacent_houses(puzzle, board, t)
                 .into_iter()
                 .filter_map(|n| house_index.get(&n).copied())
                 .collect()
@@ -514,11 +541,8 @@ pub fn compute_lazy_exclusions(puzzle: &PuzzleDef, board: &BoardState) -> Vec<Co
             let col_done = puzzle.col_clues[col] == 0 || col_counts[col] >= puzzle.col_clues[col];
             let touches_tank = near_tank[puzzle.idx(c)];
 
-            let adj_houses: Vec<Coord> = puzzle
-                .ortho_neighbors(c)
-                .into_iter()
-                .filter(|n| puzzle.is_house(*n))
-                .collect();
+            // Houses whose side facing `c` is blocked cannot own a tank here.
+            let adj_houses = open_adjacent_houses(puzzle, board, c);
             let no_adj_house = adj_houses.is_empty();
             let all_adj_houses_settled = !adj_houses.is_empty()
                 && adj_houses
@@ -533,12 +557,12 @@ pub fn compute_lazy_exclusions(puzzle: &PuzzleDef, board: &BoardState) -> Vec<Co
     excluded
 }
 
-/// Picks an unambiguous orthogonal house to auto-link when placing a tank at `tank`.
+/// Picks an unambiguous orthogonal house to auto-link when placing a tank at `tank`,
+/// skipping houses whose side facing `tank` is blocked.
 pub fn auto_link_candidate(puzzle: &PuzzleDef, board: &BoardState, tank: Coord) -> Option<Coord> {
-    let unlinked_adj: Vec<Coord> = puzzle
-        .ortho_neighbors(tank)
+    let unlinked_adj: Vec<Coord> = open_adjacent_houses(puzzle, board, tank)
         .into_iter()
-        .filter(|&n| puzzle.is_house(n) && board.house_linked_tank(n).is_none())
+        .filter(|&n| board.house_linked_tank(n).is_none())
         .collect();
     if unlinked_adj.len() == 1 {
         Some(unlinked_adj[0])
@@ -624,6 +648,55 @@ mod tests {
         assert!(excluded.contains(&Coord::new(2, 0)));
         // (2, 2) is adjacent to house (3,2) and row 2 / col 2 still need tanks, and doesn't touch (0,2).
         assert!(!excluded.contains(&Coord::new(2, 2)));
+    }
+
+    #[test]
+    fn blocked_sides_feed_lazy_x_conflicts_and_auto_link() {
+        let p = example_6x6();
+        let house = Coord::new(0, 1);
+        let right = Coord::new(0, 2);
+        let mut board = BoardState::new(&p);
+        assert!(!compute_lazy_exclusions(&p, &board).contains(&right));
+
+        // (0,2) only touches house (0,1); blocking that side leaves it without a house.
+        board.set_side_blocked(&p, house, right, true);
+        assert!(compute_lazy_exclusions(&p, &board).contains(&right));
+        assert!(open_adjacent_houses(&p, &board, right).is_empty());
+
+        // A tank behind a blocked side is not auto-linked and is flagged.
+        board.set_cell(&p, right, PlayerCell::Tank);
+        assert_eq!(auto_link_candidate(&p, &board, right), None);
+        assert!(!can_match_placed_tanks(&p, &board));
+        let report = analyze_conflicts(&p, &board);
+        assert!(report
+            .items
+            .contains(&ConflictKind::TankAllSidesBlocked { tank: right }));
+
+        // Blocking every side of a house is reported as a blocked house.
+        let mut board = BoardState::new(&p);
+        for cell in p.ortho_neighbors(house) {
+            board.set_side_blocked(&p, house, cell, true);
+        }
+        let report = analyze_conflicts(&p, &board);
+        assert!(report.items.contains(&ConflictKind::HouseBlocked { house }));
+    }
+
+    #[test]
+    fn blocked_side_still_allows_tank_for_another_house() {
+        // (3,3) sits between houses (3,2) and (3,4); blocking one side keeps the other open.
+        let p = example_6x6();
+        let cell = Coord::new(3, 3);
+        let mut board = BoardState::new(&p);
+        board.set_side_blocked(&p, Coord::new(3, 2), cell, true);
+        assert_eq!(
+            open_adjacent_houses(&p, &board, cell),
+            vec![Coord::new(3, 4)]
+        );
+        board.set_cell(&p, cell, PlayerCell::Tank);
+        assert_eq!(
+            auto_link_candidate(&p, &board, cell),
+            Some(Coord::new(3, 4))
+        );
     }
 
     #[test]

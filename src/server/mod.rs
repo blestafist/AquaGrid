@@ -1029,7 +1029,15 @@ async fn solve_current_board(
         }));
     };
 
-    let solved_board = solution.to_board_state(&active.puzzle);
+    let mut solved_board = solution.to_board_state(&active.puzzle);
+    // Keep the player's blocked sides unless the solution pairs across one of them.
+    solved_board.blocked_sides = active
+        .current_board()
+        .blocked_sides
+        .iter()
+        .copied()
+        .filter(|side| solution.links.get(&side.cell) != Some(&side.house))
+        .collect();
     let description = if req.from_blank {
         "Auto-solve (from blank)".to_string()
     } else {

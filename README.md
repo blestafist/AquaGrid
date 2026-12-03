@@ -5,6 +5,7 @@ A **Dockerized Rust WebApp** styled in **Material Design 3** for solving **Archi
 ## Features
 
 - **Ergonomic Browser Grid**: Fast tank placement, automatic unambiguous house-tank pairing, drag-to-link pipes, drag-painting `X` marks (left tool or right-click/drag), candidate `✓` notes, hover row/col guides, and clickable clue counters.
+- **Blocked house sides**: Click the edge of a house (or focus it and press `Shift+Arrow`) to mark that its tank is not on that side. The cell stays free for other houses' tanks. Lazy Mode, conflict highlighting, auto-linking, hints, and the solver/verifier all respect blocked sides, and they are saved, undoable, and mergeable like any other move.
 - **Material 3 Expressive workspace**: Board-first layout, warm light/dark themes, keyboard and touch controls, and a **How to play?** guide. Switch between English, Polish, Russian, and German in the app bar.
 - **Conflict Highlighting Mode**: Toggleable real-time detection of 8-neighbor tank collisions, row/column over-counts or impossible remaining counts, unattached tanks, blocked houses, and bipartite pairing conflicts.
 - **Lazy Mode (Auto-`X`)**: Automatically fills `X` around placed tanks, in `0` or already-satisfied rows/columns, and in cells with no free adjacent house (fully undoable).
@@ -54,3 +55,4 @@ The `aquagrid_data` Docker volume (`/data`) stores the public catalog (`aquagrid
 - `4` or `L`: Link House ↔ Tank
 - `5` or `E`: Erase
 - Right-click / drag: Fast toggle `X`
+- Click a house edge or `Shift+Arrow` on a focused house: Block / unblock that side
